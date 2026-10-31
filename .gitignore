@@ -1,0 +1,31 @@
+# Environnement Python / Python environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Données locales : cache des articles, exports, journaux
+# Local data: article cache, exports, logs
+cache_impresso.sqlite*
+exports/
+*.log
+
+# Sauvegardes et fichiers temporaires / Backups and temporary files
+*.bak
+*.dev.bak
+*.tmp
+*~
+
+# Jetons et identifiants : ne JAMAIS publier / Tokens and credentials: NEVER publish
+.impresso_py.yml
+comptes.json
+.env
+
+# Systèmes / OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Éditeurs / Editors
+.vscode/
+.idea/

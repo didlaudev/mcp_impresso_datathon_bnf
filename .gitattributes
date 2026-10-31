@@ -1,0 +1,11 @@
+# Fins de ligne / line endings
+* text=auto
+*.bat text eol=crlf
+*.sh  text eol=lf
+*.py  text eol=lf
+*.md  text eol=lf
+*.diff text eol=lf
+
+# Binaires / binaries
+*.tgz binary
+*.png binary

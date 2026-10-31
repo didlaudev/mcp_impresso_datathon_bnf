@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "impresso": {
+      "command": "/home/VOTRE_NOM/mcp_impresso_hackathon_bnf/.venv/bin/python",
+      "args": ["/home/VOTRE_NOM/mcp_impresso_hackathon_bnf/server.py"]
+    }
+  }
+}
