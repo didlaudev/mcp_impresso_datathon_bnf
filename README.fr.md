@@ -87,6 +87,10 @@ Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache 
 - Le renouvellement automatique des jetons reprend la méthode du serveur [impresso-mcp](https://github.com/nestordemeure/impresso-mcp) de N. Demeure.
 - [FastMCP](https://gofastmcp.com) et [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
+## Outils de développement
+
+Produit avec Claude Opus 5.5.
+
 ## Licence
 
 Copyright © 2026 Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe).

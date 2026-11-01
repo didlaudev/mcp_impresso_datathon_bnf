@@ -90,6 +90,10 @@ The code, command-line messages, tool descriptions and prompts are in **French**
 - Automatic token renewal follows the approach of N. Demeure's [impresso-mcp](https://github.com/nestordemeure/impresso-mcp) server.
 - [FastMCP](https://gofastmcp.com) and [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
+## Development tools
+
+Produced with Claude Opus 5.5.
+
 ## Licence
 
 Copyright © 2026 Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe).
