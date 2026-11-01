@@ -2,7 +2,8 @@
 Serveur MCP Impresso 1.0.0 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
-Copyright © 2026 Didier Lauret. Licence : GNU AGPL v3 ou ultérieure (fichier LICENSE).
+DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
+Licence : GNU AGPL v3 ou ultérieure (fichier LICENSE).
 
 Interroge l'API publique Impresso (presse historique suisse, luxembourgeoise,
 française…) via la bibliothèque officielle `impresso` (impresso-py, révision

@@ -93,6 +93,6 @@ Produit avec Claude Opus 5.5.
 
 ## Licence
 
-Copyright © 2026 Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe).
+DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026
 
 [GNU AGPL v3 ou ultérieure](LICENSE), comme la bibliothèque `impresso-py` sur laquelle le serveur s'appuie. Le dossier `inspector/` relève de la licence de MCP Inspector ([LICENSE-mcp-inspector](inspector/LICENSE-mcp-inspector)).

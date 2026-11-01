@@ -96,6 +96,6 @@ Produced with Claude Opus 5.5.
 
 ## Licence
 
-Copyright © 2026 Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe).
+DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026
 
 [GNU AGPL v3 or later](LICENSE), like the `impresso-py` library the server builds on. The `inspector/` folder is covered by the MCP Inspector licence ([LICENSE-mcp-inspector](inspector/LICENSE-mcp-inspector)).
