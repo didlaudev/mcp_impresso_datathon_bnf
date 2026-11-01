@@ -81,12 +81,13 @@ The code, command-line messages, tool descriptions and prompts are in **French**
 
 ## Author
 
-**Didier Lauret** — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
+**Didier Lauret** — Université Paris 8 Vincennes Saint-Denis, [Laboratoire Paragraphe](https://paragraphe.univ-paris8.fr/).
 
 ## Acknowledgements
 
 - The [Impresso project](https://impresso-project.ch) and [its team](https://impresso-project.ch/consortium/team/).
-- [Marie Puren](https://github.com/mpuren/) and [Joseph Chazalon](https://github.com/jchazalon) of the EPITA computer engineering school, for the test data produced as part of the [ANR DECIDON project](https://anr.fr/Projet-ANR-25-CE38-4063) (AAPG 2025) — *Débats parlementaires et Espace médiatique (1870-1940) : comprendre la CIrculation du discours politique grâce à des méthodes à forte intensité de DONnées* (Parliamentary debates and the media space, 1870–1940: understanding the circulation of political discourse through data-intensive methods).
+- The BnF, Bibliothèque nationale de France ([François-Mitterrand site](https://www.bnf.fr/fr/le-site-francois-mitterrand)), and the [BnF DataLab](https://www.bnf.fr/fr/bnf-datalab) for hosting us and providing the evaluation data.
+- [Marie Puren](https://github.com/mpuren/) and [Joseph Chazalon](https://github.com/jchazalon) of the [EPITA](https://www.epita.fr/) computer engineering school, for the test data produced as part of the [ANR DECIDON project](https://anr.fr/Projet-ANR-25-CE38-4063) (AAPG 2025) — *Débats parlementaires et Espace médiatique (1870-1940) : comprendre la CIrculation du discours politique grâce à des méthodes à forte intensité de DONnées* (Parliamentary debates and the media space, 1870–1940: understanding the circulation of political discourse through data-intensive methods).
 - Automatic token renewal follows the approach of N. Demeure's [impresso-mcp](https://github.com/nestordemeure/impresso-mcp) server.
 - [FastMCP](https://gofastmcp.com) and [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
@@ -96,6 +97,6 @@ Produced with Claude Opus 5.5.
 
 ## Licence
 
-DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026
+DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, [Laboratoire Paragraphe](https://paragraphe.univ-paris8.fr/)), 2026
 
 [GNU AGPL v3 or later](LICENSE), like the `impresso-py` library the server builds on. The `inspector/` folder is covered by the MCP Inspector licence ([LICENSE-mcp-inspector](inspector/LICENSE-mcp-inspector)).

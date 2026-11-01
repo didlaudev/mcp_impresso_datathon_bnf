@@ -78,12 +78,13 @@ Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache 
 
 ## Auteur
 
-**Didier Lauret** — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
+**Didier Lauret** — Université Paris 8 Vincennes Saint-Denis, [Laboratoire Paragraphe](https://paragraphe.univ-paris8.fr/).
 
 ## Remerciements
 
 - Le [projet Impresso](https://impresso-project.ch) et [son équipe](https://impresso-project.ch/consortium/team/).
-- [Marie Puren](https://github.com/mpuren/) et [Joseph Chazalon](https://github.com/jchazalon) de l'école en informatique EPITA, pour les données de test produites dans le cadre du [projet ANR DECIDON](https://anr.fr/Projet-ANR-25-CE38-4063) (AAPG 2025) — *Débats parlementaires et Espace médiatique (1870-1940) : comprendre la CIrculation du discours politique grâce à des méthodes à forte intensité de DONnées*.
+- La BnF ([site François-Mitterrand](https://www.bnf.fr/fr/le-site-francois-mitterrand)) et le [BnF DataLab](https://www.bnf.fr/fr/bnf-datalab) pour leur accueil et la mise à disposition des données d'évaluation.
+- [Marie Puren](https://github.com/mpuren/) et [Joseph Chazalon](https://github.com/jchazalon) de l'école en informatique [EPITA](https://www.epita.fr/), pour les données de test produites dans le cadre du [projet ANR DECIDON](https://anr.fr/Projet-ANR-25-CE38-4063) (AAPG 2025) — *Débats parlementaires et Espace médiatique (1870-1940) : comprendre la CIrculation du discours politique grâce à des méthodes à forte intensité de DONnées*.
 - Le renouvellement automatique des jetons reprend la méthode du serveur [impresso-mcp](https://github.com/nestordemeure/impresso-mcp) de N. Demeure.
 - [FastMCP](https://gofastmcp.com) et [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
@@ -93,6 +94,6 @@ Produit avec Claude Opus 5.5.
 
 ## Licence
 
-DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026
+DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, [Laboratoire Paragraphe](https://paragraphe.univ-paris8.fr/)), 2026
 
 [GNU AGPL v3 ou ultérieure](LICENSE), comme la bibliothèque `impresso-py` sur laquelle le serveur s'appuie. Le dossier `inspector/` relève de la licence de MCP Inspector ([LICENSE-mcp-inspector](inspector/LICENSE-mcp-inspector)).
