@@ -85,7 +85,8 @@ The code, command-line messages, tool descriptions and prompts are in **French**
 
 ## Acknowledgements
 
-- The [Impresso project](https://impresso-project.ch) and its [`impresso-py`](https://github.com/impresso/impresso-py) library.
+- The [Impresso project](https://impresso-project.ch) and [its team](https://impresso-project.ch/consortium/team/).
+- [Marie Puren](https://github.com/mpuren/) and [Joseph Chazalon](https://github.com/jchazalon) of the EPITA computer engineering school, for the test data produced as part of the [ANR DECIDON project](https://anr.fr/Projet-ANR-25-CE38-4063) (AAPG 2025) — *Débats parlementaires et Espace médiatique (1870-1940) : comprendre la CIrculation du discours politique grâce à des méthodes à forte intensité de DONnées* (Parliamentary debates and the media space, 1870–1940: understanding the circulation of political discourse through data-intensive methods).
 - Automatic token renewal follows the approach of N. Demeure's [impresso-mcp](https://github.com/nestordemeure/impresso-mcp) server.
 - [FastMCP](https://gofastmcp.com) and [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 

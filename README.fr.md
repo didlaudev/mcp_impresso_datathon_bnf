@@ -82,7 +82,8 @@ Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache 
 
 ## Remerciements
 
-- Le [projet Impresso](https://impresso-project.ch) et sa bibliothèque [`impresso-py`](https://github.com/impresso/impresso-py).
+- Le [projet Impresso](https://impresso-project.ch) et [son équipe](https://impresso-project.ch/consortium/team/).
+- [Marie Puren](https://github.com/mpuren/) et [Joseph Chazalon](https://github.com/jchazalon) de l'école en informatique EPITA, pour les données de test produites dans le cadre du [projet ANR DECIDON](https://anr.fr/Projet-ANR-25-CE38-4063) (AAPG 2025) — *Débats parlementaires et Espace médiatique (1870-1940) : comprendre la CIrculation du discours politique grâce à des méthodes à forte intensité de DONnées*.
 - Le renouvellement automatique des jetons reprend la méthode du serveur [impresso-mcp](https://github.com/nestordemeure/impresso-mcp) de N. Demeure.
 - [FastMCP](https://gofastmcp.com) et [MCP Inspector](https://github.com/modelcontextprotocol/inspector).
 
