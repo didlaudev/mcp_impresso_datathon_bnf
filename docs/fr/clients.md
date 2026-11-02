@@ -22,8 +22,8 @@ Ajouter l'entrée `impresso` dans `mcpServers` (modèles dans [`exemples/`](../.
 
 ```json
 "impresso": {
-  "command": "C:\\Users\\VOTRE_NOM\\mcp_impresso_hackathon_bnf\\.venv\\Scripts\\python.exe",
-  "args": ["C:\\Users\\VOTRE_NOM\\mcp_impresso_hackathon_bnf\\server.py"]
+  "command": "C:\\Users\\VOTRE_NOM\\mcp_impresso_datathon_bnf\\.venv\\Scripts\\python.exe",
+  "args": ["C:\\Users\\VOTRE_NOM\\mcp_impresso_datathon_bnf\\server.py"]
 }
 ```
 

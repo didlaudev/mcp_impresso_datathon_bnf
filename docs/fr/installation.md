@@ -15,7 +15,7 @@ Vérifier : `python --version` (ou `py -3.12 --version` sous Windows), `node --v
 ## Windows
 
 ```powershell
-cd C:\chemin\vers\mcp_impresso_hackathon_bnf
+cd C:\chemin\vers\mcp_impresso_datathon_bnf
 install.bat
 ```
 
@@ -38,7 +38,7 @@ py -3.12 -m venv .venv
 ## Linux, macOS
 
 ```bash
-cd /chemin/vers/mcp_impresso_hackathon_bnf
+cd /chemin/vers/mcp_impresso_datathon_bnf
 bash install.sh
 ```
 
@@ -48,7 +48,7 @@ Sous Ubuntu / Debian, si `venv` manque : `sudo apt install python3 python3-venv`
 
 ## WSL (Linux sous Windows)
 
-- **Placer le serveur dans le système de fichiers Linux** (`~/mcp_impresso_hackathon_bnf`), pas sous `/mnt/c/...` : les accès au disque Windows sont lents et le cache SQLite n'y est pas fiable. `install.sh` prévient si le dossier est sur un disque Windows.
+- **Placer le serveur dans le système de fichiers Linux** (`~/mcp_impresso_datathon_bnf`), pas sous `/mnt/c/...` : les accès au disque Windows sont lents et le cache SQLite n'y est pas fiable. `install.sh` prévient si le dossier est sur un disque Windows.
 - **Ne pas reprendre le `.venv` de Windows** : il ne fonctionne pas sous Linux ; `install.sh` en crée un.
 - WSL a son propre dossier personnel : le jeton, le compte et le cache y sont **distincts** de ceux de Windows. Le quota Impresso, lui, est celui du compte, commun aux deux.
 - Sans bureau Linux, le compte est rangé dans un fichier protégé (voir [Compte, jeton et quota](compte-et-jeton.md#coffre-des-identifiants)).

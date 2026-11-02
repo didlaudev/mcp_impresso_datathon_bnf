@@ -15,7 +15,7 @@ Check: `python --version` (or `py -3.12 --version` on Windows), `node --version`
 ## Windows
 
 ```powershell
-cd C:\path\to\mcp_impresso_hackathon_bnf
+cd C:\path\to\mcp_impresso_datathon_bnf
 install.bat
 ```
 
@@ -38,7 +38,7 @@ py -3.12 -m venv .venv
 ## Linux, macOS
 
 ```bash
-cd /path/to/mcp_impresso_hackathon_bnf
+cd /path/to/mcp_impresso_datathon_bnf
 bash install.sh
 ```
 
@@ -48,7 +48,7 @@ On Ubuntu / Debian, if `venv` is missing: `sudo apt install python3 python3-venv
 
 ## WSL (Linux on Windows)
 
-- **Put the server in the Linux file system** (`~/mcp_impresso_hackathon_bnf`), not under `/mnt/c/...`: access to the Windows disk is slow and the SQLite cache is not reliable there. `install.sh` warns if the folder is on a Windows disk.
+- **Put the server in the Linux file system** (`~/mcp_impresso_datathon_bnf`), not under `/mnt/c/...`: access to the Windows disk is slow and the SQLite cache is not reliable there. `install.sh` warns if the folder is on a Windows disk.
 - **Do not reuse the Windows `.venv`**: it does not work on Linux; `install.sh` creates its own.
 - WSL has its own home folder: the token, account and cache there are **separate** from Windows ones. The Impresso quota belongs to the account and is shared by both.
 - Without a Linux desktop, the account is stored in a protected file (see [Account, token and quota](account-and-token.md#credential-vault)).

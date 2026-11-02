@@ -16,11 +16,11 @@ De zéro à la première recherche, en une dizaine de minutes.
 Télécharger le dépôt (bouton *Code* → *Download ZIP* sur GitHub, puis décompresser), ou :
 
 ```bash
-git clone https://github.com/didlaudev/mcp_impresso_hackathon_bnf.git
-cd mcp_impresso_hackathon_bnf
+git clone https://github.com/didlaudev/mcp_impresso_datathon_bnf.git
+cd mcp_impresso_datathon_bnf
 ```
 
-Sous WSL, placer le dossier dans le système de fichiers Linux (par exemple `~/mcp_impresso_hackathon_bnf`), pas sous `/mnt/c/...`.
+Sous WSL, placer le dossier dans le système de fichiers Linux (par exemple `~/mcp_impresso_datathon_bnf`), pas sous `/mnt/c/...`.
 
 ## 3. Installer
 
@@ -60,8 +60,8 @@ Dans Claude Desktop : *Paramètres* → *Développeur* → *Modifier la configur
 {
   "mcpServers": {
     "impresso": {
-      "command": "C:\\Users\\VOTRE_NOM\\mcp_impresso_hackathon_bnf\\.venv\\Scripts\\python.exe",
-      "args": ["C:\\Users\\VOTRE_NOM\\mcp_impresso_hackathon_bnf\\server.py"]
+      "command": "C:\\Users\\VOTRE_NOM\\mcp_impresso_datathon_bnf\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\Users\\VOTRE_NOM\\mcp_impresso_datathon_bnf\\server.py"]
     }
   }
 }
