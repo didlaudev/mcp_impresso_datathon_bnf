@@ -94,7 +94,7 @@ Installation and operation have been validated on **Windows 11** (Claude Desktop
 
 ### Liability
 
-The server is provided "as is", without warranty of any kind. Its use is the **sole responsibility of the user**, not of the author of the code. The author cannot be held liable for the consequences of such use, including data loss, quota consumption or any breach of the Impresso Terms of Use.
+The server is provided "as is", without warranty of any kind. It is neither developed nor endorsed by the Impresso project. Its use, and the use of the data obtained, is the **sole responsibility of the user**, not of the author of the code. The author cannot be held liable for the consequences of such use, including data loss, quota consumption or any breach of the Impresso Terms of Use.
 
 ## Impresso Terms of Use
 
@@ -104,7 +104,7 @@ This server is an **unofficial** client of the Impresso Public API. It does not 
 
 - Each user needs **their own Impresso account** and registers it with `setup_token.py --compte` (see [Account, token and quota](docs/en/account-and-token.md)).
 - Passwords and API tokens are **personal**: do not share them with anyone, and never put them in a shared file or a Git repository.
-- **Do not share a server running with your account.** In HTTP mode, remote clients are refused by default; do not remove this protection to give access to other people. In a workshop or datathon, each participant installs the server and uses their own account.
+- **Do not share a server running with your account.** In HTTP mode, remote clients are refused by default; do not remove this protection to give access to other people. In a workshop, each participant installs the server and uses their own account.
 - Choose the plan (Basic, Student, Academic) that matches your actual situation: it determines which content you can access.
 
 ### Permitted use
@@ -138,10 +138,6 @@ According to the Impresso Terms of Use, a citation includes:
 - the permanent link to the record, if available.
 
 Citations must remain brief and respect the applicable right of quotation.
-
-### Liability
-
-This server is provided as is. It is neither developed nor endorsed by the Impresso project. Each user is responsible for how they use the data they obtain.
 
 ## Author
 

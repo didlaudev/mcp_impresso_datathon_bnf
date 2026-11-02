@@ -90,7 +90,7 @@ L'installation et le fonctionnement ont été validés sous **Windows 11** (Clau
 
 ### Responsabilité
 
-Le serveur est fourni « en l'état », sans garantie d'aucune sorte. Son utilisation relève de la **seule responsabilité de l'utilisateur**, et non de celle de l'auteur du code. L'auteur ne saurait être tenu responsable des conséquences de cette utilisation, notamment d'une perte de données, d'une consommation de quota ou d'un manquement aux conditions d'utilisation d'Impresso.
+Le serveur est fourni « en l'état », sans garantie d'aucune sorte. Il n'est ni développé ni validé par le projet Impresso. Son utilisation, comme celle des données obtenues, relève de la **seule responsabilité de l'utilisateur**, et non de celle de l'auteur du code. L'auteur ne saurait être tenu responsable des conséquences de cette utilisation, notamment d'une perte de données, d'une consommation de quota ou d'un manquement aux conditions d'utilisation d'Impresso.
 
 ### Langue
 
@@ -104,7 +104,7 @@ Ce serveur est un client **non officiel** de l'API publique Impresso. Il ne chan
 
 - Chaque utilisateur doit avoir **son propre compte Impresso** et l'enregistrer avec `setup_token.py --compte` (voir [Compte, jeton et quota](docs/fr/compte-et-jeton.md)).
 - Le mot de passe et le jeton d'API sont **personnels** : ne les communiquez à personne, ne les mettez dans aucun fichier partagé ni dans un dépôt Git.
-- **Ne partagez pas un serveur lancé avec votre compte.** En mode HTTP, les clients distants sont refusés par défaut ; ne levez pas cette protection pour donner accès à d'autres personnes. Dans un atelier ou un datathon, chaque participant installe le serveur et utilise son compte.
+- **Ne partagez pas un serveur lancé avec votre compte.** En mode HTTP, les clients distants sont refusés par défaut ; ne levez pas cette protection pour donner accès à d'autres personnes. Lors d'un atelier, chaque participant installe le serveur et utilise son compte.
 - Choisissez le plan (Basic, Student, Academic) qui correspond à votre situation réelle : il détermine les contenus auxquels vous avez accès.
 
 ### Usages permis
@@ -138,10 +138,6 @@ Selon les conditions d'Impresso, une citation comprend :
 - le lien permanent de la notice, s'il existe.
 
 Les citations restent brèves et respectent le droit de citation applicable.
-
-### Responsabilité
-
-Ce serveur est fourni tel quel. Il n'est ni développé ni validé par le projet Impresso. Chaque utilisateur est responsable de l'usage qu'il fait des données obtenues.
 
 ## Auteur
 
