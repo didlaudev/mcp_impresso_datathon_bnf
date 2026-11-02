@@ -66,6 +66,7 @@ Pas à pas complet : [docs/fr/demarrage-rapide.md](docs/fr/demarrage-rapide.md).
 | `requirements.txt` | dépendances (dont `impresso-py` épinglé sur un commit) |
 | `tests/verifier.py` | vérification du serveur, sans consommer de quota |
 | `exemples/` | configurations de clients MCP à adapter |
+| `releases/` | texte des releases GitHub, un fichier par version |
 | `inspector/` | **version modifiée** de MCP Inspector 2.13.0 ([détails](inspector/README.md)) |
 
 Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache `cache_impresso.sqlite`, le dossier `exports/`, les jetons et les identifiants.
