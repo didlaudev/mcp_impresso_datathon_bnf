@@ -79,6 +79,53 @@ The code, command-line messages, tool descriptions and prompts are in **French**
 - Tested on **Windows 11** (Claude Desktop, stdio and HTTP) and **Linux**; macOS and WSL are supported but have not yet been tested in real conditions.
 - The Impresso quota is not reported by the API: the server **estimates** it from its own reads.
 
+## Impresso Terms of Use
+
+This server is an **unofficial** client of the Impresso Public API. It does not change Impresso's rules: every user remains bound by the [Impresso Terms of Use](https://impresso-project.ch/app/terms-of-use), which they accept when creating their account. The summary below is based on version 1.0.3 of 4 February 2025. It has no legal value: only Impresso's text is authoritative, and it may change.
+
+### One account per person
+
+- Each user needs **their own Impresso account** and registers it with `setup_token.py --compte` (see [Account, token and quota](docs/en/account-and-token.md)).
+- Passwords and API tokens are **personal**: do not share them with anyone, and never put them in a shared file or a Git repository.
+- **Do not share a server running with your account.** In HTTP mode, remote clients are refused by default; do not remove this protection to give access to other people. In a workshop or datathon, each participant installs the server and uses their own account.
+- Choose the plan (Basic, Student, Academic) that matches your actual situation: it determines which content you can access.
+
+### Permitted use
+
+- **Public Domain**: no restrictions.
+- **Protected Domain**: research use and, depending on the title, educational or personal use. The API indicates the status of each item; when in doubt, treat the item as protected.
+- You may save and print items for your research. The server's cache and exports stay on your computer and are excluded from the repository by `.gitignore`.
+- Metadata is licensed under CC0 1.0. Semantic enrichments (entities, topics, embeddings…) are licensed under CC BY-SA 4.0: give credit and share alike if you redistribute them.
+
+### Prohibited use
+
+- **Mass downloading**, including Public Domain content. The API quota is a technical limit, not permission to retrieve everything. For large volumes, contact Impresso, which offers complete datasets.
+- **Redistributing media archives** (OCR text, images, facsimiles): do not publish exports, caches or raw results containing article text.
+- **Training foundation models** on Protected Domain media archives.
+- **Any commercial use** of the media archives.
+
+### Use with an AI assistant
+
+Text read by the server's tools is sent to the provider of the model you use (Anthropic for Claude, Mistral, etc.). The Impresso Terms of Use prohibit training models on protected media archives. Before working with protected titles:
+
+- **turn off, in your provider account's privacy settings, the option that allows your conversations to be used to train or improve its models**;
+- if you work extensively with protected content, prefer an offer where such use is contractually excluded (business plans or API);
+- when in doubt, contact the Impresso team (info [at] impresso-project [dot] ch).
+
+### Citing sources
+
+According to the Impresso Terms of Use, a citation includes:
+
+- the data owner (the originating library or institution);
+- the Impresso interface URL, if the item was accessed through it;
+- the permanent link to the record, if available.
+
+Citations must remain brief and respect the applicable right of quotation.
+
+### Liability
+
+This server is provided as is. It is neither developed nor endorsed by the Impresso project. Each user is responsible for how they use the data they obtain.
+
 ## Author
 
 **Didier Lauret** — Université Paris 8 Vincennes Saint-Denis, [Laboratoire Paragraphe](https://paragraphe.univ-paris8.fr/).

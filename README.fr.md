@@ -76,6 +76,53 @@ Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache 
 - Le quota Impresso n'est pas fourni par l'API : le serveur l'**estime** à partir de ses propres lectures.
 - Les descriptions des outils et des prompts sont en français ; les assistants les comprennent sans difficulté.
 
+## Conditions d'utilisation d'Impresso
+
+Ce serveur est un client **non officiel** de l'API publique Impresso. Il ne change rien aux règles d'Impresso : chaque utilisateur reste lié par les [conditions d'utilisation d'Impresso](https://impresso-project.ch/app/terms-of-use), qu'il accepte en créant son compte. Le résumé ci-dessous s'appuie sur la version 1.0.3 du 4 février 2025. Il n'a pas de valeur juridique : seul le texte d'Impresso fait foi, et il peut évoluer.
+
+### Un compte par personne
+
+- Chaque utilisateur doit avoir **son propre compte Impresso** et l'enregistrer avec `setup_token.py --compte` (voir [Compte, jeton et quota](docs/fr/compte-et-jeton.md)).
+- Le mot de passe et le jeton d'API sont **personnels** : ne les communiquez à personne, ne les mettez dans aucun fichier partagé ni dans un dépôt Git.
+- **Ne partagez pas un serveur lancé avec votre compte.** En mode HTTP, les clients distants sont refusés par défaut ; ne levez pas cette protection pour donner accès à d'autres personnes. Dans un atelier ou un datathon, chaque participant installe le serveur et utilise son compte.
+- Choisissez le plan (Basic, Student, Academic) qui correspond à votre situation réelle : il détermine les contenus auxquels vous avez accès.
+
+### Usages permis
+
+- **Domaine public** : pas de restriction.
+- **Domaine protégé** : usage de recherche, et selon les titres usage pédagogique ou personnel. Le statut de chaque document est indiqué par l'API ; en cas de doute, traitez le document comme protégé.
+- Vous pouvez enregistrer et imprimer des documents pour votre recherche. Le cache et les exports du serveur restent sur votre machine et sont exclus du dépôt par `.gitignore`.
+- Les métadonnées sont sous licence CC0 1.0. Les enrichissements sémantiques (entités, sujets, embeddings…) sont sous licence CC BY-SA 4.0 : citez la source et partagez à l'identique si vous les rediffusez.
+
+### Usages interdits
+
+- **Le téléchargement massif**, y compris de contenus du domaine public. Le quota de l'API est une limite technique, pas une autorisation de tout récupérer. Pour un grand volume, contactez Impresso, qui propose des jeux de données complets.
+- **La redistribution des archives** (textes OCR, images, fac-similés) : ne publiez pas d'exports, de caches ou de résultats bruts contenant des textes d'articles.
+- **L'entraînement de modèles de fondation** avec des archives du domaine protégé.
+- **Tout usage commercial** des archives.
+
+### Utilisation avec un assistant d'IA
+
+Les textes lus par les outils du serveur sont transmis au fournisseur du modèle que vous utilisez (Anthropic pour Claude, Mistral, etc.). Les conditions d'Impresso interdisent d'entraîner des modèles avec les archives protégées. Avant de travailler sur des titres protégés :
+
+- **désactivez, dans les paramètres de confidentialité de votre compte chez le fournisseur, l'option qui autorise l'utilisation de vos conversations pour entraîner ou améliorer ses modèles** ;
+- préférez une offre où cette utilisation est exclue par contrat (offres professionnelles ou API) si vous travaillez beaucoup sur des contenus protégés ;
+- en cas de doute, contactez l'équipe Impresso (info [at] impresso-project [dot] ch).
+
+### Citer les sources
+
+Selon les conditions d'Impresso, une citation comprend :
+
+- le propriétaire des données (la bibliothèque ou l'institution d'origine) ;
+- l'URL de l'interface Impresso si le document y a été consulté ;
+- le lien permanent de la notice, s'il existe.
+
+Les citations restent brèves et respectent le droit de citation applicable.
+
+### Responsabilité
+
+Ce serveur est fourni tel quel. Il n'est ni développé ni validé par le projet Impresso. Chaque utilisateur est responsable de l'usage qu'il fait des données obtenues.
+
 ## Auteur
 
 **Didier Lauret** — Université Paris 8 Vincennes Saint-Denis, [Laboratoire Paragraphe](https://paragraphe.univ-paris8.fr/).

@@ -80,7 +80,7 @@ Les **clients distants** dépendent de `MCP_CLIENTS_DISTANTS` :
 
 - Par défaut, le serveur HTTP n'écoute que sur `127.0.0.1` : il n'est pas joignable depuis le réseau.
 - Pour l'ouvrir au réseau (`--host 0.0.0.0`), **toujours** fixer une clé (`--cle`) et laisser `MCP_CLIENTS_DISTANTS=refuser`, sauf usage strictement personnel. Le compte Impresso du serveur ne doit pas être partagé : son quota et ses droits sont personnels.
-- Les conditions d'utilisation d'Impresso s'appliquent aux textes obtenus : ne pas redistribuer le cache ni les exports.
+- Les [conditions d'utilisation d'Impresso](../../README.fr.md#conditions-dutilisation-dimpresso) s'appliquent aux textes obtenus : ne pas redistribuer le cache ni les exports.
 
 ## WSL et Docker
 

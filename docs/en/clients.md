@@ -80,7 +80,7 @@ A client is **local** if:
 
 - By default the HTTP server listens on `127.0.0.1` only: it cannot be reached from the network.
 - To open it to the network (`--host 0.0.0.0`), **always** set a key (`--cle`) and keep `MCP_CLIENTS_DISTANTS=refuser`, except for strictly personal use. The server's Impresso account must not be shared: its quota and rights are personal.
-- Impresso's terms of use apply to the texts obtained: do not redistribute the cache or the exports.
+- [Impresso's terms of use](../../README.md#impresso-terms-of-use) apply to the texts obtained: do not redistribute the cache or the exports.
 
 ## WSL and Docker
 
