@@ -77,8 +77,24 @@ The code, command-line messages, tool descriptions and prompts are in **French**
 
 ## Status and limitations
 
-- Tested on **Windows 11** (Claude Desktop, stdio and HTTP) and **Linux**; macOS and WSL are supported but have not yet been tested in real conditions.
-- The Impresso quota is not reported by the API: the server **estimates** it from its own reads.
+### Experimental project
+
+This server is an **experimental project**, developed within a very short time for the Impresso@BnF datathon. It has not undergone a complete testing campaign and may malfunction, in particular through:
+
+- programming errors (bugs) not yet identified;
+- failed or refused calls to the Impresso API: service unavailability, HTTP errors, authentication refusals, rate limiting;
+- excessive response times, which may cause the MCP client to abort the request (time-out), especially for semantic search without a date filter;
+- incomplete or approximate results: semantic search relies on an approximate index, and articles with insufficient OCR quality are not included in it;
+- a gap between the estimated quota and actual consumption: the API does not report the quota, and the server estimates it from its own reads only;
+- large responses that may exceed the capacity of the client or the model.
+
+### Tested environments
+
+Installation and operation have been validated on **Windows 11** (Claude Desktop, stdio and HTTP) and on **Ubuntu**, in a WSL virtual machine. macOS and other Linux distributions are supported but have not yet been tested in real conditions.
+
+### Liability
+
+The server is provided "as is", without warranty of any kind. Its use is the **sole responsibility of the user**, not of the author of the code. The author cannot be held liable for the consequences of such use, including data loss, quota consumption or any breach of the Impresso Terms of Use.
 
 ## Impresso Terms of Use
 

@@ -73,9 +73,28 @@ Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache 
 
 ## État et limites
 
-- Testé sous **Windows 11** (Claude Desktop, stdio et HTTP) et **Linux** ; macOS et WSL sont pris en charge mais n'ont pas encore été testés en conditions réelles.
-- Le quota Impresso n'est pas fourni par l'API : le serveur l'**estime** à partir de ses propres lectures.
-- Les descriptions des outils et des prompts sont en français ; les assistants les comprennent sans difficulté.
+### Projet expérimental
+
+Le présent serveur est un **projet expérimental**, développé dans un délai très court à l'occasion du datathon Impresso@BnF. Il n'a pas fait l'objet d'une campagne de tests complète et peut présenter des dysfonctionnements, notamment :
+
+- des erreurs de programmation (bugs) non encore identifiées ;
+- des échecs ou des refus d'appel à l'API Impresso : indisponibilité du service, erreurs HTTP, refus d'authentification, limitation du nombre de requêtes ;
+- des délais de réponse excessifs, susceptibles de provoquer l'interruption de la requête par le client MCP (*time-out*), en particulier pour la recherche sémantique sans filtre de dates ;
+- des résultats incomplets ou approximatifs : la recherche sémantique repose sur un index approché, et les articles dont la qualité d'OCR est insuffisante n'y figurent pas ;
+- un écart entre le quota estimé et la consommation réelle : l'API ne communique pas ce quota, et le serveur l'estime à partir de ses seules lectures ;
+- des réponses volumineuses, susceptibles de dépasser les capacités du client ou du modèle.
+
+### Environnements testés
+
+L'installation et le fonctionnement ont été validés sous **Windows 11** (Claude Desktop, en stdio et en HTTP) et sous **Ubuntu**, dans une machine virtuelle WSL. macOS et les autres distributions Linux sont pris en charge, mais n'ont pas encore été testés en conditions réelles.
+
+### Responsabilité
+
+Le serveur est fourni « en l'état », sans garantie d'aucune sorte. Son utilisation relève de la **seule responsabilité de l'utilisateur**, et non de celle de l'auteur du code. L'auteur ne saurait être tenu responsable des conséquences de cette utilisation, notamment d'une perte de données, d'une consommation de quota ou d'un manquement aux conditions d'utilisation d'Impresso.
+
+### Langue
+
+Les descriptions des outils et des prompts sont rédigées en français ; les assistants d'IA les interprètent sans difficulté.
 
 ## Conditions d'utilisation d'Impresso
 
