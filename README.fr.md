@@ -75,7 +75,7 @@ Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache 
 
 ### Projet expérimental
 
-Le présent serveur est un **projet expérimental**, développé dans un délai très court à l'occasion du datathon Impresso@BnF. Il n'a pas fait l'objet d'une campagne de tests complète et peut présenter des dysfonctionnements, notamment :
+Le présent serveur est un **projet expérimental**. Il n'a pas fait l'objet d'une campagne de tests complète et peut présenter des dysfonctionnements, notamment :
 
 - des erreurs de programmation (bugs) non encore identifiées ;
 - des échecs ou des refus d'appel à l'API Impresso : indisponibilité du service, erreurs HTTP, refus d'authentification, limitation du nombre de requêtes ;

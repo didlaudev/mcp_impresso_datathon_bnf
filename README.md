@@ -79,7 +79,7 @@ The code, command-line messages, tool descriptions and prompts are in **French**
 
 ### Experimental project
 
-This server is an **experimental project**, developed within a very short time for the Impresso@BnF datathon. It has not undergone a complete testing campaign and may malfunction, in particular through:
+This server is an **experimental project**. It has not undergone a complete testing campaign and may malfunction, in particular through:
 
 - programming errors (bugs) not yet identified;
 - failed or refused calls to the Impresso API: service unavailability, HTTP errors, authentication refusals, rate limiting;
