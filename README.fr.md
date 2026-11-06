@@ -47,7 +47,7 @@ Pas à pas complet : [docs/fr/demarrage-rapide.md](docs/fr/demarrage-rapide.md).
 | [Installation](docs/fr/installation.md) | Windows, macOS, Linux, WSL ; Python et Node.js |
 | [Compte, jeton et quota](docs/fr/compte-et-jeton.md) | Coffre des identifiants, renouvellement automatique, quota, plans, cache |
 | [Clients](docs/fr/clients.md) | Claude Desktop, serveur HTTP, clients locaux et distants, sécurité |
-| [Outils](docs/fr/outils.md) | Les 11 outils, leurs paramètres, des exemples de demandes |
+| [Outils](docs/fr/outils.md) | Les 12 outils, leurs paramètres, des exemples de demandes |
 | [Prompts et ressources](docs/fr/prompts-et-ressources.md) | Demandes guidées, ressources, exemples de test |
 | [MCP Inspector](docs/fr/inspecteur.md) | Tester le serveur dans le navigateur ; version modifiée incluse |
 | [Dépannage](docs/fr/depannage.md) | Problèmes courants et solutions |

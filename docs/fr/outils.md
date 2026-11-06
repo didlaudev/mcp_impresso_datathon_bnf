@@ -17,6 +17,7 @@ On n'appelle pas les outils soi-même : on formule une demande, et l'assistant c
 | `impresso_journaux` | titres disponibles et leurs identifiants | non |
 | `impresso_entites` | personnes et lieux du corpus, liens Wikidata, répartition | non |
 | `impresso_instance` | instance utilisée, droits du compte, bascule à chaud | non |
+| `impresso_depeches` | propagation des dépêches : même texte repris dans plusieurs journaux | non |
 
 ## Paramètres communs
 
@@ -61,6 +62,10 @@ Modèle de reconnaissance d'entités d'Impresso, sur un `texte` libre ou sur un 
 
 Articles proches par le sens d'un `texte`, d'un passage d'article (`id` + `surligner`, conseillé pour les pages BnF) ou d'un article entier (`id`), même sans les mots exacts ni la même graphie. Filtres de date, journal, langue, pays ; `limite` 1 à 50.
 
+- **Sens seul** : `candidats` (défaut 50, max 100) voisins demandés en un appel, triés par pertinence. Le score est relatif au meilleur résultat de la requête.
+- **Mode hybride** : avec `term` / `variantes`, tous les articles qui contiennent les mots (jusqu'à 1000) sont classés par le serveur selon le **cosinus réel** avec la requête (comparable d'une requête à l'autre). Les articles sans embedding (OCR faible, moins de 200 caractères) sont listés à part dans `sans_embedding` : ce sont souvent des dépêches courtes, à lire directement.
+- **Durée** : une recherche sémantique peut prendre jusqu'à 1 à 3 minutes chez Impresso. Après 40 s, l'outil répond `incomplet` ; la recherche continue et le même appel, relancé 20 à 30 s plus tard, sert le résultat depuis le cache.
+
 ### `impresso_article` — un article en entier
 
 Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_caracteres` tronque le texte (défaut 8000, 0 = sans limite).
@@ -69,6 +74,14 @@ Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_ca
 
 - `impresso_journaux` : titres disponibles (identifiant, langues, période) ; `term` filtre sur le nom.
 - `impresso_entites` : personnes et lieux de tout le corpus, par nom (`term`), `wikidata_id` ou `entity_id` ; `wikidata=True` ajoute dates et description Wikidata ; `repartition` (`year`, `month`, `newspaper`, `language`) et `exemples` pour la première entité trouvée.
+
+### `impresso_depeches` — suivre une dépêche d'un journal à l'autre
+
+S'appuie sur la réutilisation de texte détectée par Impresso. Pour chaque groupe (un même texte repris) : nombre de reprises, recouvrement du texte, première et dernière date, délai en jours, agences citées dans l'extrait (Reuter, Havas, DNB, ATS…), extrait lisible et liste des reprises par date (journal, article, lien). Une synthèse indique les journaux qui reprennent le plus et ceux qui publient en premier.
+
+- `term` / `variantes` : mot du texte repris ; `groupe_id` : détailler un groupe.
+- `taille_min` / `taille_max` (défaut 2 à 100 reprises : au-delà, surtout des annonces répétées), `delai_max` (jours), `recouvrement_min` (%).
+- Le texte des reprises n'est pas fourni (titres sous droits) : enchaîner avec `impresso_passages(ids=[…])`. Sans quota.
 
 ### `impresso_status` et `impresso_instance`
 
@@ -85,3 +98,5 @@ Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_ca
 - *« Quelles personnes sont les plus citées dans les articles sur la Société des Nations en 1920 ? »*
 - *« Trouve l'entité Henri Guisan, sa répartition par année, et les cinq premiers articles qui la citent. »*
 - *« Trouve des articles proches de cette phrase : "les prisonniers français libres risquent d'être traités comme francs-tireurs". »*
+- *« Parmi les articles qui citent Bir Hakeim en juin–juillet 1942, lesquels parlent du sort des prisonniers ? »* (mode hybride)
+- *« Quelles dépêches sur Bir Hacheim ont été reprises par plusieurs journaux en juin 1942, par qui et avec quel délai ? »*

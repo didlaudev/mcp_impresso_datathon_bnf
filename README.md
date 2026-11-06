@@ -47,7 +47,7 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | [Installation](docs/en/installation.md) | Windows, macOS, Linux, WSL; Python and Node.js |
 | [Account, token and quota](docs/en/account-and-token.md) | Credential vault, automatic renewal, quota, plans, cache |
 | [Clients](docs/en/clients.md) | Claude Desktop, HTTP server, local and remote clients, security |
-| [Tools](docs/en/tools.md) | The 11 tools, their parameters, example requests |
+| [Tools](docs/en/tools.md) | The 12 tools, their parameters, example requests |
 | [Prompts and resources](docs/en/prompts-and-resources.md) | Guided requests, resources, test examples |
 | [MCP Inspector](docs/en/inspector.md) | Test the server in the browser; modified build included |
 | [Troubleshooting](docs/en/troubleshooting.md) | Common problems and fixes |

@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.07 — 2026-11-06 (développement)
+
+- **Nouvel outil `impresso_depeches`** (propagation des dépêches) : s'appuie sur la réutilisation de texte détectée par Impresso (`text_reuse`). Pour chaque groupe (un même texte repris d'un journal à l'autre) : nombre de reprises, recouvrement, première et dernière date, délai en jours, agences citées dans l'extrait, extrait lisible, reprises par date avec journal, article et lien. Synthèse : journaux qui reprennent le plus et journaux parus en premier. Filtres : mots et variantes, dates, journaux, langue, pays, taille du groupe (2 à 100 par défaut, pour écarter les groupes de bruit), délai, recouvrement ; détail d'un groupe par `groupe_id`. Reprises chargées en parallèle dans la limite de `MCP_BUDGET_S`, mises en cache. Sans quota.
+- Documentation des outils (français et anglais) : `impresso_depeches`, mode hybride et durée de `impresso_similaires`. Guide : nouvelles étapes de méthode. `tests/verifier.py` : 12 outils.
+
 ## 1.0.06 — 2026-11-06 (développement)
 
 - **Mode hybride : pagination stable.** Le tri par date n'était pas stable entre articles du même jour : d'une page à l'autre, un article pouvait revenir (doublons dans `sans_embedding`) et un autre être sauté. Tri par identifiant (unique) et dédoublonnage ; les résultats de la 1.0.05 en cache ne sont plus servis.
@@ -62,6 +67,11 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.07 — 2026-11-06 (development)
+
+- **New tool `impresso_depeches`** (spread of news dispatches): builds on the text reuse detected by Impresso (`text_reuse`). For each group (the same text reprinted from one newspaper to another): number of reprints, overlap, first and last date, delay in days, agencies named in the sample, readable sample, reprints by date with newspaper, article and link. Summary: newspapers that reprint the most and newspapers that published first. Filters: words and variants, dates, newspapers, language, country, group size (2 to 100 by default, to leave out noise groups), delay, overlap; one group in detail with `groupe_id`. Reprints loaded in parallel within `MCP_BUDGET_S` and cached. No quota.
+- Tool documentation (French and English): `impresso_depeches`, hybrid mode and duration of `impresso_similaires`. Guide: new method steps. `tests/verifier.py`: 12 tools.
 
 ## 1.0.06 — 2026-11-06 (development)
 

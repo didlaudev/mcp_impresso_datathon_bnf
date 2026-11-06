@@ -33,6 +33,7 @@ OUTILS = {
     "impresso_status", "impresso_search", "impresso_facet", "impresso_passages",
     "impresso_entites_articles", "impresso_ner", "impresso_similaires",
     "impresso_article", "impresso_journaux", "impresso_entites", "impresso_instance",
+    "impresso_depeches",
 }
 PROMPTS = {"recherche_presse", "personne_dans_la_presse", "revue_de_presse"}
 RESSOURCES = {"impresso://guide", "impresso://journaux", "impresso://quota",

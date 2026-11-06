@@ -17,6 +17,7 @@ You do not call the tools yourself: you phrase a request and the assistant picks
 | `impresso_journaux` | available newspapers and their identifiers | no |
 | `impresso_entites` | people and places across the corpus, Wikidata links, distribution | no |
 | `impresso_instance` | instance in use, account rights, hot switching | no |
+| `impresso_depeches` | spread of news dispatches: the same text reprinted by several newspapers | no |
 
 ## Common parameters
 
@@ -61,6 +62,10 @@ Impresso's named-entity model, on free `texte` (text) or on an article (`id`, wi
 
 Articles close in meaning to a `texte`, an article passage (`id` + `surligner`, recommended for BnF pages) or a whole article (`id`), even without the exact words or spelling. Date, newspaper, language and country filters; `limite` 1 to 50.
 
+- **Meaning only**: `candidats` (default 50, max 100) neighbours requested in one call, sorted by relevance. The score is relative to the best match of the query.
+- **Hybrid mode**: with `term` / `variantes`, all articles containing the words (up to 1,000) are ranked by the server by **true cosine similarity** with the query (comparable across queries). Articles without an embedding (poor OCR, under 200 characters) are listed separately in `sans_embedding`: often short dispatches, worth reading directly.
+- **Duration**: a semantic search can take 1 to 3 minutes on Impresso's side. After 40 s the tool answers `incomplet`; the search goes on, and the same call made again 20 to 30 s later returns the result from the cache.
+
 ### `impresso_article` — one full article
 
 Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caracteres` truncates the text (default 8000, 0 = no limit).
@@ -69,6 +74,14 @@ Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caractere
 
 - `impresso_journaux` (newspapers): available titles (identifier, languages, period); `term` filters on the name.
 - `impresso_entites` (entities): people and places across the corpus, by name (`term`), `wikidata_id` or `entity_id`; `wikidata=True` adds Wikidata dates and description; `repartition` (`year`, `month`, `newspaper`, `language`) and `exemples` (examples) for the first entity found.
+
+### `impresso_depeches` — follow a dispatch from one newspaper to another
+
+Builds on the text reuse detected by Impresso. For each group (the same text reprinted): number of reprints, text overlap, first and last date, delay in days, agencies named in the sample (Reuter, Havas, DNB, ATS…), readable sample and the list of reprints by date (newspaper, article, link). A summary shows which newspapers reprint the most and which publish first.
+
+- `term` / `variantes`: a word of the reprinted text; `groupe_id`: detail one group.
+- `taille_min` / `taille_max` (default 2 to 100 reprints: beyond that, mostly repeated advertisements), `delai_max` (days), `recouvrement_min` (%).
+- The text of the reprints is not provided (copyrighted titles): follow up with `impresso_passages(ids=[…])`. No quota.
 
 ### `impresso_status` and `impresso_instance`
 

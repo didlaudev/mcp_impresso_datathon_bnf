@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.06 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.07 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -24,6 +24,7 @@ Outils :
   impresso_journaux    liste des titres de presse disponibles
   impresso_entites     personnes et lieux reconnus dans le corpus (liens Wikidata)
   impresso_instance    instance utilisée, droits du compte, bascule à chaud
+  impresso_depeches    propagation des dépêches : textes repris d'un journal à l'autre
 
 Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse
 Ressources : impresso://guide, impresso://journaux, impresso://quota,
@@ -155,7 +156,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.06 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.07 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -2327,6 +2328,223 @@ def impresso_similaires(
     }
 
 
+# --------------------------------------------------------------------------
+# v1.0.07 — Propagation des dépêches (réutilisation de texte, text_reuse)
+# --------------------------------------------------------------------------
+#
+# Impresso a repéré les passages de texte repris d'un journal à l'autre
+# (dépêches d'agence, communiqués). Un « groupe » (cluster) réunit les
+# passages d'un même texte ; chaque passage pointe vers un article.
+
+_ID_ARTICLE = re.compile(r"^(?P<journal>.+)-(?P<date>\d{4}-\d{2}-\d{2})-(?P<edition>[a-z])-i(?P<num>\d+)$")
+_AGENCES = [
+    ("Reuter", r"\bReuter"), ("Havas", r"\bHavas\b"), ("OFI", r"\bO\.?\s?F\.?\s?I\b"),
+    ("DNB", r"\bD\.?\s?N\.?\s?B\b"), ("Stefani", r"\bStefani\b"), ("United Press", r"\bUnited\s+Pre"),
+    ("Exchange", r"\bExchange\b"), ("Associated Press", r"\bAssociated\s+Press\b"),
+    ("ATS", r"\bA\.?\s?T\.?\s?S\b|\(ag\.?\)|\bag\.\s"), ("Tass", r"\bTass\b"), ("Extel", r"\bExtel\b"),
+    ("Domei", r"\bDomei\b"), ("AFP", r"\bA\.?\s?F\.?\s?P\b"),
+]
+DEPECHES_TAILLE_MAX = 100   # au-delà : groupes de bruit (annonces, emprunts : c307 = 42 220 passages)
+
+
+def _agences(texte: str) -> list[str]:
+    return [nom for nom, motif in _AGENCES if re.search(motif, texte or "")]
+
+
+def _noms_journaux() -> dict[str, str]:
+    try:
+        return {j.get("id"): j.get("nom") for j in _journaux_complets().get("journaux", []) if j.get("id")}
+    except Exception:
+        return {}
+
+
+def _passages_groupe(cid: str, n: int) -> dict:
+    cle = _cle("tr_passages", cid, str(n))
+    memo = _calcul_lire(cle)
+    if memo is not None:
+        return memo
+    r = _appel(lambda c: c.text_reuse.passages.find(cluster_id=cid, order_by="date", limit=n))
+    data = {"total": r.total, "data": r.raw.get("data", [])}
+    _calcul_ecrire(cle, data)
+    return data
+
+
+def _decrire_groupe(g: dict, passages: dict | None, noms: dict) -> dict:
+    tc = g.get("timeCoverage") or {}
+    debut, fin = tc.get("startDate"), tc.get("endDate")
+    delai = None
+    try:
+        delai = (dt.date.fromisoformat(fin[:10]) - dt.date.fromisoformat(debut[:10])).days
+    except Exception:
+        pass
+    extrait = (g.get("textSample") or "").replace("\n", " ")
+    sortie = {
+        "groupe_id": g.get("id"),
+        "taille": g.get("clusterSize"),
+        "recouvrement_pct": round(g["lexicalOverlap"], 1) if isinstance(g.get("lexicalOverlap"), (int, float)) else None,
+        "premiere_date": (debut or "")[:10] or None,
+        "derniere_date": (fin or "")[:10] or None,
+        "delai_jours": delai,
+        "agences_citees": _agences(extrait),
+        "extrait": extrait[:500] + ("…" if len(extrait) > 500 else ""),
+    }
+    if passages is None:
+        sortie["reprises"] = "non chargées faute de temps : relancer le même appel (cache)"
+        return sortie
+    reprises = []
+    for p in passages.get("data", []):
+        aid = p.get("contentItemId") or ""
+        m = _ID_ARTICLE.match(aid)
+        jid = m.group("journal") if m else None
+        reprises.append({k: v for k, v in {
+            "date": m.group("date") if m else None,
+            "journal": noms.get(jid) or jid,
+            "journal_id": jid,
+            "article_id": aid or None,
+            "position": ((p.get("offset") or {}).get("start"), (p.get("offset") or {}).get("end")),
+            "lien": _lien_article(aid) if aid else None,
+        }.items() if v is not None})
+    reprises.sort(key=lambda r: (r.get("date") or "9999", r.get("journal_id") or ""))
+    journaux = []
+    for r in reprises:
+        if r.get("journal_id") and r["journal_id"] not in journaux:
+            journaux.append(r["journal_id"])
+    sortie["journaux"] = [noms.get(j) or j for j in journaux]
+    if reprises:
+        jour1 = reprises[0].get("date")
+        premiers = [r for r in reprises if r.get("date") == jour1]
+        sortie["premiere_publication"] = {"date": jour1,
+                                          "journaux": list(dict.fromkeys(r.get("journal") for r in premiers)),
+                                          "articles": [r.get("article_id") for r in premiers]}
+    sortie["reprises"] = reprises
+    if (passages.get("total") or 0) > len(reprises):
+        sortie["reprises_non_affichees"] = passages["total"] - len(reprises)
+    return sortie
+
+
+@protege
+def impresso_depeches(
+    term: str | None = None,
+    variantes: str | list[str] | None = None,
+    groupe_id: str | None = None,
+    date_debut: str | None = None,
+    date_fin: str | None = None,
+    journal_id: str | list[str] | None = None,
+    langue: str | list[str] | None = None,
+    pays: str | list[str] | None = None,
+    taille_min: int = 2,
+    taille_max: int = DEPECHES_TAILLE_MAX,
+    delai_max: int | None = None,
+    recouvrement_min: float | None = None,
+    limite: int = 10,
+    reprises_par_groupe: int = 15,
+) -> dict:
+    """Propagation des dépêches : textes REPRIS d'un journal à l'autre (réutilisation
+    de texte détectée par Impresso : dépêches d'agence, communiqués, discours).
+
+    Pour chaque groupe (un même texte repris) : nombre de reprises, recouvrement
+    du texte (%), première et dernière date, délai en jours, agences citées dans
+    l'extrait (Reuter, Havas, DNB, ATS…), extrait lisible, et la liste des
+    reprises par date (journal, article, position dans le texte, lien).
+    Synthèse : journaux qui reprennent le plus, et journaux qui publient en premier.
+
+    - term / variantes : mot du texte repris (variantes cherchées une à une puis
+      fusionnées), ex. term='Hakeim', variantes='Hacheim'.
+    - groupe_id : détailler un groupe précis (ex. 'tr-all-v1-24-c34360149249').
+    - filtres : date_debut, date_fin, journal_id, langue, pays.
+    - taille_min / taille_max : nombre de reprises du groupe (défaut 2 à 100 ;
+      au-delà, ce sont surtout des annonces et formules répétées).
+    - delai_max : écart maximal en jours entre première et dernière reprise ;
+      recouvrement_min : part de texte commun minimale (0 à 100).
+    - limite : groupes (1 à 30, défaut 10) ; reprises_par_groupe : 1 à 50.
+    Le texte des reprises n'est pas fourni par l'API (titres sous droits) : pour
+    le lire, impresso_passages(ids=[article_id…]). Ne consomme pas de quota.
+    """
+    t0 = time.time()
+    limite = max(1, min(limite, 30))
+    reprises_par_groupe = max(1, min(reprises_par_groupe, 50))
+    noms = _noms_journaux()
+    if groupe_id:
+        groupes = []
+        p = _passages_groupe(groupe_id, reprises_par_groupe)
+        g = {"id": groupe_id, "clusterSize": p.get("total")}
+        detail = _decrire_groupe(g, p, noms)
+        if detail.get("reprises") and isinstance(detail["reprises"], list):
+            dates = [r["date"] for r in detail["reprises"] if r.get("date")]
+            if dates:
+                detail["premiere_date"], detail["derniere_date"] = min(dates), max(dates)
+                detail["delai_jours"] = (dt.date.fromisoformat(max(dates)) - dt.date.fromisoformat(min(dates))).days
+        for k in ("recouvrement_pct", "extrait", "agences_citees"):
+            detail.pop(k, None)
+        return {"groupe": detail, "duree_s": round(time.time() - t0, 1)}
+
+    filtres = dict(
+        cluster_size=(max(2, taille_min), max(taille_min, taille_max)),
+        date_range=_dates(date_debut, date_fin),
+        newspaper_id=_liste(journal_id), language=_liste(langue), country=_liste(pays),
+    )
+    if delai_max is not None:
+        filtres["day_delta"] = (0, max(0, delai_max))
+    if recouvrement_min is not None:
+        filtres["lexical_overlap"] = (int(recouvrement_min), 100)
+    termes = _variantes(term, variantes)[:6] or [None]
+    vus: dict[str, dict] = {}
+    totaux = {}
+    for t in termes:
+        r = _appel(lambda c, t=t: c.text_reuse.clusters.find(
+            term=t, order_by="-passages-count", limit=limite, **filtres))
+        totaux[t or "(tous)"] = r.total
+        for g in r.raw.get("data", []):
+            if g.get("id") and g["id"] not in vus:  # l'API renvoie parfois deux fois le même groupe
+                vus[g["id"]] = g
+    groupes = sorted(vus.values(), key=lambda g: -(g.get("clusterSize") or 0))[:limite]
+
+    # Reprises de chaque groupe : en parallèle (2 à la fois), dans la limite de BUDGET_S.
+    futures = {g["id"]: _pool.submit(contextvars.copy_context().run, _passages_groupe, g["id"], reprises_par_groupe)
+               for g in groupes}
+    wait(list(futures.values()), timeout=max(1.0, BUDGET_S - (time.time() - t0)))
+    details, erreurs, non_finis = [], [], 0
+    for g in groupes:
+        f = futures[g["id"]]
+        p = None
+        if f.done():
+            if f.exception() is not None:
+                erreurs.append({"groupe_id": g["id"], "erreur": f"{type(f.exception()).__name__}: {str(f.exception())[:200]}"})
+            else:
+                p = f.result()
+        else:
+            non_finis += 1
+        details.append(_decrire_groupe(g, p, noms))
+
+    reprend, premiers = {}, {}
+    for d in details:
+        if isinstance(d.get("reprises"), list):
+            for j in d.get("journaux", []):
+                reprend[j] = reprend.get(j, 0) + 1
+            for pj in d.get("premiere_publication", {}).get("journaux", []):
+                premiers[pj] = premiers.get(pj, 0) + 1
+    sortie = {
+        "mots": [t for t in termes if t],
+        "groupes_trouves": totaux,
+        "filtres": {"taille": f"{filtres['cluster_size'][0]} à {filtres['cluster_size'][1]} reprises",
+                    **({"delai_max_jours": delai_max} if delai_max is not None else {}),
+                    **({"recouvrement_min_pct": recouvrement_min} if recouvrement_min is not None else {})},
+        "groupes": details,
+        "synthese": {
+            "journaux_qui_reprennent_le_plus": dict(sorted(reprend.items(), key=lambda x: -x[1])[:15]),
+            "journaux_premiers_a_publier": dict(sorted(premiers.items(), key=lambda x: -x[1])[:15]),
+            "remarque": "sur les groupes affichés seulement ; les journaux parus le même premier jour comptent tous",
+        },
+        "duree_s": round(time.time() - t0, 1),
+    }
+    if non_finis:
+        sortie["incomplet"] = (f"reprises de {non_finis} groupe(s) non chargées faute de temps : "
+                               "relancer le même appel (les groupes déjà faits viennent du cache).")
+    if erreurs:
+        sortie["erreurs"] = erreurs
+    return sortie
+
+
 @protege
 def impresso_article(id: str, max_caracteres: int = TEXTE_MAX_DEFAUT) -> dict:
     """Métadonnées et texte OCR complet d'un article (ex. 'GDL-1940-06-18-a-i0012').
@@ -2563,6 +2781,7 @@ OUTILS = [
     impresso_status, impresso_search, impresso_facet, impresso_passages,
     impresso_entites_articles, impresso_ner, impresso_similaires,
     impresso_article, impresso_journaux, impresso_entites, impresso_instance,
+    impresso_depeches,
 ]
 def _asynchrone(fn):
     """Exécute l'outil dans un thread : la boucle MCP reste libre et plusieurs
@@ -2631,7 +2850,10 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
 4. **Personnes, lieux** : `impresso_entites_articles` (entités des articles, Wikidata),
    `impresso_entites` (entité dans tout le corpus, répartition), `impresso_ner` (texte libre).
 5. **Par le sens** : `impresso_similaires` (articles proches d'un passage, même sans les mots).
-6. **Citer** : chaque passage donne le lien Impresso et l'image du fac-similé (IIIF).
+   Mode hybride : `term` + `variantes` + `texte` = articles qui contiennent le mot, classés par le sens.
+6. **Dépêches reprises** : `impresso_depeches` (même texte dans plusieurs journaux : qui,
+   quand, avec quel délai, quelle agence). Sans quota.
+7. **Citer** : chaque passage donne le lien Impresso et l'image du fac-similé (IIIF).
 
 ## Ressources et prompts
 - Ressources fixes : impresso://guide, impresso://journaux, impresso://quota,
