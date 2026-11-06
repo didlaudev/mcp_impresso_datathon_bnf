@@ -2,6 +2,14 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.01 — 2026-11-06 (développement)
+
+Version intermédiaire de développement, vers la 1.1.0. Trois correctifs.
+
+- **Erreurs HTTP 422 sous Python 3.10 à 3.12** : `impresso-py` teste `HTTPStatus.UNPROCESSABLE_CONTENT`, nom apparu dans Python 3.13 ; toute réponse 422 de l'API provoquait un `AttributeError`. Le serveur crée l'alias vers `UNPROCESSABLE_ENTITY` au démarrage ; l'API renvoie désormais son propre message. État visible dans `impresso_status` (`correctif_http_422`).
+- **`impresso_entites`** : pour une personne, les dates de naissance et de décès (Wikidata) sont ajoutées à l'entité ; `repartition` et `exemples` commencent à la naissance, et le nombre d'articles antérieurs écartés est indiqué (`filtre_naissance`). Nouveau paramètre `depuis_naissance` (défaut `True`).
+- **`impresso_similaires`** : résultats triés par pertinence (`order_by="-relevance"`, obligatoire d'après la documentation Impresso) ; tous les candidats sont demandés en un seul appel (nouveau paramètre `candidats`, défaut 50, max 100), puis découpés localement selon `limite` et `offset`. La réponse indique les candidats demandés et reçus, et précise que le score est relatif au meilleur résultat de la requête.
+
 ## 1.0.0 — 2026-10-31
 
 Première version publique. Elle regroupe les versions de développement 0.2 à 0.16.
@@ -33,6 +41,14 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.01 — 2026-11-06 (development)
+
+Intermediate development version, towards 1.1.0. Three fixes.
+
+- **HTTP 422 errors on Python 3.10 to 3.12**: `impresso-py` checks `HTTPStatus.UNPROCESSABLE_CONTENT`, a name added in Python 3.13; any 422 response from the API raised an `AttributeError`. The server now creates the alias to `UNPROCESSABLE_ENTITY` at startup, so the API's own message comes through. Status shown in `impresso_status` (`correctif_http_422`).
+- **`impresso_entites`**: for a person, birth and death dates (Wikidata) are added to the entity; `repartition` and `exemples` start at the birth date, and the number of earlier articles left out is reported (`filtre_naissance`). New parameter `depuis_naissance` (default `True`).
+- **`impresso_similaires`**: results sorted by relevance (`order_by="-relevance"`, required according to the Impresso documentation); all candidates are requested in a single call (new parameter `candidats`, default 50, max 100), then sliced locally by `limite` and `offset`. The response reports the candidates requested and received, and states that the score is relative to the best match of the query.
 
 ## 1.0.0 — 2026-10-31
 

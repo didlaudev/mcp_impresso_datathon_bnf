@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.0 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.01 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -133,7 +133,26 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     ENUMS_TOLERANTES = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.0 | 2026-10-31 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+
+# v1.0.01 — Le client généré d'impresso-py teste les réponses HTTP 422 avec
+# HTTPStatus.UNPROCESSABLE_CONTENT, nom apparu dans Python 3.13. Sous Python
+# 3.10 à 3.12, toute réponse 422 de l'API provoquait donc un AttributeError au
+# lieu du message d'erreur d'Impresso. On crée l'alias vers l'ancien nom
+# (UNPROCESSABLE_ENTITY, même code 422) s'il manque.
+def _alias_http_422() -> str:
+    from http import HTTPStatus
+    if hasattr(HTTPStatus, "UNPROCESSABLE_CONTENT"):
+        return "inutile (Python 3.13 ou plus récent)"
+    setattr(HTTPStatus, "UNPROCESSABLE_CONTENT", HTTPStatus.UNPROCESSABLE_ENTITY)
+    return "actif (alias UNPROCESSABLE_CONTENT -> UNPROCESSABLE_ENTITY)"
+
+
+try:
+    CORRECTIF_422 = _alias_http_422()
+except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
+    CORRECTIF_422 = f"échec : {_e}"
+
+VERSION = "impresso-mcp 1.0.01 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -1244,6 +1263,7 @@ def impresso_status() -> dict:
                                 "compte", "derniere_erreur_compte")}
                       for i in instances_accessibles(tester=False)],
         "enums_tolerantes": ENUMS_TOLERANTES,
+        "correctif_http_422": CORRECTIF_422,
         "erreur_wikidata": ERREUR_WIKIDATA,
         **etat_jeton(),
         **etat_compte(instance_courante()),
@@ -1715,6 +1735,8 @@ def impresso_entites_articles(
 
 NER_MAX = 10000          # caractères envoyés au plus par appel NER
 NER_DEFAUT = 4000
+CANDIDATS_DEFAUT = 50    # voisins demandés en un appel (recherche sémantique)
+CANDIDATS_MAX = 100
 EMB_MAX = 2000          # caractères au plus pour un embedding (au-delà, le modèle tronque)
 TYPES_NER = {
     "pers": "personne", "loc": "lieu", "org": "organisation", "prod": "production",
@@ -1942,6 +1964,7 @@ def impresso_similaires(
     pays: str | list[str] | None = None,
     limite: int = 10,
     offset: int = 0,
+    candidats: int = CANDIDATS_DEFAUT,
 ) -> dict:
     """Recherche sémantique (embeddings Impresso) : articles PROCHES PAR LE SENS,
     même sans les mots exacts ni la même graphie (Hakeim / Hacheim / Harkeim).
@@ -1957,7 +1980,14 @@ def impresso_similaires(
       Le texte envoyé au modèle est limité à 2000 caractères.
 
     Filtres : date_debut, date_fin ('AAAA-MM-JJ'), journal_id, langue, pays.
-    - limite : 1 à 50 (défaut 10) ; offset pour la suite.
+    - limite : 1 à 50 (défaut 10) : nombre d'articles renvoyés ; offset pour la suite.
+    - candidats : nombre de voisins demandés à Impresso en UN seul appel
+      (défaut 50, max 100), triés par pertinence ; la réponse en garde
+      `limite` à partir de `offset`. Plus de candidats = meilleur rappel,
+      mais appel plus long et plus coûteux en quota.
+    Le score est relatif au meilleur résultat de CETTE requête (1,0 = le plus
+    proche) : il ne se compare pas d'une requête à l'autre. Une requête filtrée
+    renvoie toujours des résultats, même si aucun n'est pertinent.
     L'article de départ est retiré des résultats. Les embeddings calculés sont
     mis en cache. Pour lire ce que disent les articles trouvés, enchaîner avec
     impresso_passages(ids=[...]) ou impresso_entites_articles(ids=[...]).
@@ -1989,33 +2019,58 @@ def impresso_similaires(
     else:
         return {"erreur": "parametres", "message": "Indiquer texte, ou id (avec éventuellement surligner)."}
 
+    # v1.0.01 — Documentation Impresso (« Embeddings & semantic search ») :
+    # - order_by="-relevance" est obligatoire, sinon l'ordre est quelconque et
+    #   le meilleur résultat peut manquer ;
+    # - avec un embedding, `limit` fixe le nombre de voisins cherchés dans
+    #   l'index approché, et la pagination par offset est approximative.
+    # On demande donc tous les candidats en un seul appel (offset 0), puis on
+    # découpe localement.
+    offset = max(0, offset)
+    candidats = max(1, min(candidats, CANDIDATS_MAX))
+    besoin = offset + limite + (1 if id else 0)
+    demandes = min(max(candidats, besoin), CANDIDATS_MAX)
     res = _appel(lambda c: c.search.find(
         embedding=emb,
+        order_by="-relevance",
         date_range=_dates(date_debut, date_fin),
         newspaper_id=_liste(journal_id),
         language=_liste(langue),
         country=_liste(pays),
-        limit=limite + (1 if id else 0),
-        offset=offset,
+        limit=demandes,
+        offset=0,
     ))
-    articles = []
-    for rang, d in enumerate(res.raw.get("data", []), start=offset + 1):
+    tous = []
+    for d in res.raw.get("data", []):
         if id and d.get("id") == id:
             continue
         a = _resume_article(d)
-        a["rang"] = rang
         for k in ("score", "relevanceScore", "similarity"):
             if d.get(k) is not None:
                 a["score"] = d[k]
-        articles.append({k: v for k, v in a.items() if v is not None})
+        tous.append({k: v for k, v in a.items() if v is not None})
+    # Sécurité : tri par score décroissant (stable : garde l'ordre de l'API à égalité).
+    tous.sort(key=lambda a: -(a["score"] if isinstance(a.get("score"), (int, float)) else -1))
+    for rang, a in enumerate(tous, start=1):
+        a["rang"] = rang
+    articles = tous[offset:offset + limite]
+    sortie_avert = {}
+    if besoin > CANDIDATS_MAX:
+        sortie_avert["avertissement"] = (f"offset + limite dépasse {CANDIDATS_MAX} candidats : "
+                                         "la fin de la liste n'est pas disponible.")
     return {
         **source,
         "modele": emb.split(":", 1)[0] if isinstance(emb, str) and ":" in emb else None,
         "embedding_depuis_cache": du_cache,
         "total": res.total,
+        "candidats_demandes": demandes,
+        "candidats_recus": len(tous),
+        "tri": "pertinence (order_by=-relevance)",
+        "score": "relatif au meilleur résultat de cette requête (1,0 = le plus proche)",
         "offset": offset,
-        "articles": articles[:limite],
-        "ids": [a["id"] for a in articles[:limite]],
+        "articles": articles,
+        "ids": [a["id"] for a in articles],
+        **sortie_avert,
         "duree_s": round(time.time() - t0, 1),
     }
 
@@ -2095,6 +2150,23 @@ def _media_sources_http(term, order_by, limite, offset) -> dict:
     return r.json()
 
 
+def _dates_vie(brut: dict, eid: str) -> dict:
+    """Dates de naissance et de décès (Wikidata) d'une entité : celles déjà
+    reçues (wikidata=True), sinon un appel entities.get (rapide, hors quota)."""
+    details = (brut or {}).get("wikidataDetails")
+    if not details:
+        try:
+            details = (_appel(lambda c: c.entities.get(eid)).raw or {}).get("wikidataDetails")
+        except Exception:
+            return {}
+    vie = {}
+    for cle, nom in (("birthDate", "naissance"), ("deathDate", "deces")):
+        v = str((details or {}).get(cle) or "")[:10]
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            vie[nom] = v
+    return vie
+
+
 @protege
 def impresso_entites(
     term: str | None = None,
@@ -2108,6 +2180,7 @@ def impresso_entites(
     journal_id: str | list[str] | None = None,
     exemples: int = 0,
     limite: int = 10,
+    depuis_naissance: bool = True,
 ) -> dict:
     """Personnes et lieux reconnus automatiquement dans tout le corpus Impresso.
 
@@ -2121,6 +2194,10 @@ def impresso_entites(
     - repartition : nombre d'articles qui la citent par 'year', 'month',
       'newspaper' ou 'language' (filtrable par date_debut, date_fin, journal_id) ;
     - exemples : n premiers articles qui la citent, par date (0 = aucun ; max 20).
+    - depuis_naissance (défaut True) : pour une personne dont Wikidata donne la
+      date de naissance, repartition et exemples commencent à cette date ; le
+      nombre d'articles antérieurs écartés est indiqué (filtre_naissance).
+      Les dates de naissance et de décès sont ajoutées à l'entité.
     """
     if not (term or wikidata_id or entity_id):
         return {"erreur": "parametres", "message": "Indiquer term, wikidata_id ou entity_id."}
@@ -2145,7 +2222,31 @@ def impresso_entites(
     sortie = {**_pagination(res), "entites": ents}
     if ents and ents[0].get("id") and (repartition or exemples):
         eid = ents[0]["id"]
-        filtres = dict(entity_id=eid, date_range=_dates(date_debut, date_fin),
+        # v1.0.01 : une personne ne peut pas être citée avant sa naissance. Les
+        # mentions antérieures sont des homonymes ou des erreurs de liaison
+        # (Guisan : « premiers articles » de 1822). On part de la naissance.
+        debut = date_debut
+        vie = _dates_vie(res.raw.get("data", [{}])[0], eid) if ents[0].get("type") == "person" else {}
+        if vie:
+            ents[0].update(vie)
+        naissance = vie.get("naissance")
+        if depuis_naissance and naissance and (not date_debut or date_debut < naissance) \
+                and (not date_fin or date_fin >= naissance):
+            debut = naissance
+            note = {"naissance": naissance, "date_debut_appliquee": naissance}
+            try:
+                veille = (dt.date.fromisoformat(naissance) - dt.timedelta(days=1)).isoformat()
+                avant = _appel(lambda c: c.search.find(
+                    entity_id=eid, date_range=_dates(date_debut, veille),
+                    newspaper_id=_liste(journal_id), limit=1))
+                note["articles_avant_naissance_ecartes"] = avant.total
+            except Exception as e:
+                note["articles_avant_naissance_ecartes"] = f"non compté ({type(e).__name__})"
+            note["explication"] = ("Mentions antérieures à la naissance écartées (homonymes ou "
+                                   "erreurs de liaison automatique). depuis_naissance=False pour "
+                                   "les conserver.")
+            sortie["filtre_naissance"] = note
+        filtres = dict(entity_id=eid, date_range=_dates(debut, date_fin),
                        newspaper_id=_liste(journal_id))
         if repartition:
             f = _appel(lambda c: c.search.facet(facet=repartition, order_by="value", limit=200, **filtres))
