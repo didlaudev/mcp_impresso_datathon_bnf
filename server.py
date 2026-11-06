@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.02 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.03 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -43,7 +43,8 @@ Lancement :
 Variables équivalentes : MCP_TRANSPORT=http, MCP_HOST, MCP_PORT, MCP_PATH,
 MCP_CLE (clé d'accès : en-tête « Authorization: Bearer <clé> »),
 MCP_BUDGET_S (temps maximal d'un appel impresso_passages ou impresso_similaires,
-défaut 40 s).
+défaut 40 s), MCP_DELAI_SEMANTIQUE_S (délai accordé à Impresso pour une
+recherche sémantique en arrière-plan, défaut 180 s).
 """
 
 from __future__ import annotations
@@ -154,7 +155,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.02 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.03 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -217,7 +218,7 @@ def _statut_http(e: Exception) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def _appel(fn, *args, **kwargs):
+def _appel(fn, *args, reessayer_delai: bool = True, **kwargs):
     """Appelle l'API ; en cas de coupure réseau, recrée le client et réessaie.
     v0.9 : un HTTP 401 (jeton révoqué ou expiré entre-temps) déclenche UNE
     demande de jeton neuf avec le compte enregistré, puis un seul réessai :
@@ -235,6 +236,11 @@ def _appel(fn, *args, **kwargs):
                 raise
             essai += 1
             if type(e).__name__ not in _ERREURS_RESEAU or essai >= ESSAIS:
+                raise
+            # v1.0.03 : un délai de lecture dépassé sur une requête longue (recherche
+            # sémantique) n'est pas une coupure réseau : la réessayer refait le même
+            # calcul coûteux chez Impresso.
+            if not reessayer_delai and type(e).__name__ == "ReadTimeout":
                 raise
             reset_client()
             time.sleep(0.5 * essai)
@@ -686,12 +692,42 @@ _sem_en_cours: dict[str, tuple[Future, float]] = {}
 _sem_lock = threading.Lock()
 
 
+DELAI_SEMANTIQUE_S = float(os.getenv("MCP_DELAI_SEMANTIQUE_S", "180"))
+
+
+class RechercheTropLongue(Exception):
+    """Impresso n'a pas répondu à temps à une recherche sémantique. (Pas un
+    TimeoutError : sous Python 3.11+, c'est aussi l'exception de
+    Future.result(timeout=…), qui signifie « encore en cours ».)"""
+
+
+def _client_lent(c):
+    """Vue du client Impresso avec un délai de lecture long (recherches
+    sémantiques). attrs.evolve crée un client HTTP neuf : le délai de 45 s des
+    autres appels n'est pas modifié (with_timeout, lui, modifierait le client
+    partagé)."""
+    import attrs
+    import httpx
+    from impresso.client_base import ImpressoApiResourcesBase
+    api = attrs.evolve(c._api_client, timeout=httpx.Timeout(
+        connect=15.0, read=DELAI_SEMANTIQUE_S, write=10.0, pool=10.0))
+    return ImpressoApiResourcesBase(api)
+
+
 def _recherche_semantique(cle: str, appel) -> tuple[Future, float]:
     """Future partagée par clé : jamais deux fois la même recherche en parallèle.
     Renvoie (future, heure de lancement)."""
     def tache():
         t = time.time()
-        res = _appel(appel)
+        try:
+            res = _appel(lambda c: appel(_client_lent(c)), reessayer_delai=False)
+        except Exception as e:
+            if type(e).__name__ == "ReadTimeout":
+                raise RechercheTropLongue(
+                    f"Impresso n'a pas répondu en {DELAI_SEMANTIQUE_S:.0f} s à cette recherche "
+                    "sémantique. Ajouter un filtre (date_debut / date_fin, journal_id, langue) "
+                    "pour réduire le corpus, ou diminuer `candidats`.") from e
+            raise
         data = {"data": res.raw.get("data", []), "total": res.total,
                 "duree_recherche_s": round(time.time() - t, 1), "le": _maintenant()}
         _calcul_ecrire(cle, data)

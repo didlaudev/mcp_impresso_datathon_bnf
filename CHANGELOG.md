@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.03 — 2026-11-06 (développement)
+
+- **`impresso_similaires` sans filtre de dates** : le client Impresso abandonnait toute lecture au bout de 45 s, et le serveur réessayait trois fois la même recherche (échec `ReadTimeout` après environ 150 s). Les recherches sémantiques en arrière-plan utilisent maintenant un client HTTP à part, avec un délai de lecture de 180 s (`MCP_DELAI_SEMANTIQUE_S`) ; le délai de 45 s des autres appels ne change pas. Un délai dépassé n'est plus réessayé (ce n'est pas une coupure réseau) et donne un message clair (`RechercheTropLongue`) qui conseille d'ajouter un filtre.
+
 ## 1.0.02 — 2026-11-06 (développement)
 
 - **`impresso_similaires` rend la main avant la coupure de 60 s** : la recherche par embedding (souvent 25 à 60 s chez Impresso) tourne dans un pool à part. Après `MCP_BUDGET_S` (40 s par défaut), l'outil répond `incomplet: true` ; la recherche continue en arrière-plan et son résultat est mis en cache. Le même appel relancé 20 à 30 s plus tard le sert aussitôt (`resultat_depuis_cache`), sans nouvel appel à l'API. Deux appels identiques simultanés partagent une seule recherche. `impresso_status` indique les recherches en cours (`recherches_semantiques_en_cours`).
@@ -45,6 +49,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.03 — 2026-11-06 (development)
+
+- **`impresso_similaires` without a date filter**: the Impresso client gave up any read after 45 s, and the server retried the same search three times (`ReadTimeout` after about 150 s). Background semantic searches now use a separate HTTP client with a 180 s read timeout (`MCP_DELAI_SEMANTIQUE_S`); the 45 s timeout of other calls is unchanged. A timeout is no longer retried (it is not a network drop) and gives a clear message (`RechercheTropLongue`) suggesting a filter.
 
 ## 1.0.02 — 2026-11-06 (development)
 
