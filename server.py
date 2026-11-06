@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.05 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.06 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -155,7 +155,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.05 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.06 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -801,15 +801,18 @@ def _classement_hybride(emb: str, mots, filtres: dict) -> dict:
     from impresso.util.embeddings import embedding_to_vector
     modele = emb.split(":", 1)[0]
     vq = embedding_to_vector(emb)
-    classes, sans, total, offset = [], [], None, 0
+    classes, sans, total, offset, vus = [], [], None, 0, set()
     while offset < HYBRIDE_MAX:
         r = _appel(lambda c, o=offset: c.search.find(
-            term=mots, include_embeddings=True, order_by="date",
+            term=mots, include_embeddings=True, order_by="id",  # ordre stable (unique)
             limit=HYBRIDE_PAGE, offset=o, **filtres))
         if total is None:
             total = r.total or 0
         page = r.raw.get("data", [])
         for d in page:
+            if d.get("id") in vus:  # sécurité : la pagination peut répéter un article
+                continue
+            vus.add(d.get("id"))
             vs = [v for v in _vecteurs_gte(d) if v.split(":", 1)[0] == modele]
             cos = _cosinus(vq, embedding_to_vector(vs[0])) if vs else None
             propre = _sans_vecteurs(d)
@@ -823,7 +826,7 @@ def _classement_hybride(emb: str, mots, filtres: dict) -> dict:
             break
     classes.sort(key=lambda d: -d["cosinus"])
     return {"data": classes, "total": total or 0, "sous_ensemble": total or 0,
-            "examines": offset, "sans_embedding": sans[:200], "nb_sans_embedding": len(sans)}
+            "examines": len(vus), "sans_embedding": sans[:200], "nb_sans_embedding": len(sans)}
 
 
 def _sem_oublier(cle: str, f: Future) -> None:
@@ -2232,7 +2235,7 @@ def impresso_similaires(
         offset=0,
     )
     # v1.0.02 : cache du résultat + recherche en arrière-plan bornée à BUDGET_S.
-    cle = _cle("similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
+    cle = _cle("similaires-v1.0.06" if mots else "similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
                json.dumps(_liste(langue)), json.dumps(_liste(pays)), str(demandes),
                json.dumps(_variantes(term, variantes)), str(tous_les_mots))
     resultat = _calcul_lire(cle)

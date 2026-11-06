@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.06 — 2026-11-06 (développement)
+
+- **Mode hybride : pagination stable.** Le tri par date n'était pas stable entre articles du même jour : d'une page à l'autre, un article pouvait revenir (doublons dans `sans_embedding`) et un autre être sauté. Tri par identifiant (unique) et dédoublonnage ; les résultats de la 1.0.05 en cache ne sont plus servis.
+
 ## 1.0.05 — 2026-11-06 (développement)
 
 - **Mode hybride d'`impresso_similaires` refait.** Test du 06/11 : avec `term` et `embedding` dans le même appel, Impresso ne classait pas les articles contenant les mots ; il croisait seulement les 100 plus proches voisins avec ces mots (1 article sur 312 pour « Hakeim », juin–juillet 1942, en 171 s). Désormais le serveur récupère par mots-clés TOUS les articles qui contiennent les mots (jusqu'à 1000, par pages de 50, avec leur embedding : `include_embeddings=True`) et les classe lui-même selon le **cosinus réel** avec la requête. Le classement est exhaustif, le score est comparable d'une requête à l'autre, et les articles sans embedding (OCR faible, texte court) sont listés à part (`sans_embedding`).
@@ -58,6 +62,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.06 — 2026-11-06 (development)
+
+- **Hybrid mode: stable pagination.** Sorting by date was not stable between articles of the same day: from one page to the next, an article could come back (duplicates in `sans_embedding`) and another be skipped. Now sorted by identifier (unique) and de-duplicated; cached 1.0.05 results are no longer served.
 
 ## 1.0.05 — 2026-11-06 (development)
 
