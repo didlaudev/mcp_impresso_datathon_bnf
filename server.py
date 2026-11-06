@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.01 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.02 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -42,7 +42,8 @@ Lancement :
   python server.py --http --host 0.0.0.0 --port 8080
 Variables équivalentes : MCP_TRANSPORT=http, MCP_HOST, MCP_PORT, MCP_PATH,
 MCP_CLE (clé d'accès : en-tête « Authorization: Bearer <clé> »),
-MCP_BUDGET_S (temps maximal d'un appel impresso_passages, défaut 40 s).
+MCP_BUDGET_S (temps maximal d'un appel impresso_passages ou impresso_similaires,
+défaut 40 s).
 """
 
 from __future__ import annotations
@@ -65,6 +66,7 @@ import threading
 import time
 import unicodedata
 from concurrent.futures import Future, ThreadPoolExecutor, wait
+from concurrent.futures import TimeoutError as DelaiDepasse  # ≠ TimeoutError sous Python 3.10
 from pathlib import Path
 from typing import Any, Literal
 
@@ -152,7 +154,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.01 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.02 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -671,6 +673,50 @@ def _oublier(item_id: str, f: Future) -> None:
 def _nb_en_cours() -> int:
     with _en_cours_lock:
         return sum(1 for f in _en_cours.values() if not f.done())
+
+
+# v1.0.02 — Recherches sémantiques en arrière-plan. Une recherche par
+# embedding peut durer 25 à 60 s chez Impresso, et le lien Claude Desktop
+# coupe à 60 s. Elle tourne donc dans un pool à part (pour ne pas bloquer les
+# téléchargements d'articles) ; l'outil rend la main après BUDGET_S. La
+# recherche continue, son résultat est mis en cache, et l'appel suivant avec
+# les mêmes paramètres le sert aussitôt.
+_pool_semantique = ThreadPoolExecutor(max_workers=2, thread_name_prefix="impresso-sem")
+_sem_en_cours: dict[str, tuple[Future, float]] = {}
+_sem_lock = threading.Lock()
+
+
+def _recherche_semantique(cle: str, appel) -> tuple[Future, float]:
+    """Future partagée par clé : jamais deux fois la même recherche en parallèle.
+    Renvoie (future, heure de lancement)."""
+    def tache():
+        t = time.time()
+        res = _appel(appel)
+        data = {"data": res.raw.get("data", []), "total": res.total,
+                "duree_recherche_s": round(time.time() - t, 1), "le": _maintenant()}
+        _calcul_ecrire(cle, data)
+        return data
+
+    with _sem_lock:
+        f, debut = _sem_en_cours.get(cle, (None, 0.0))
+        if f is None or (f.done() and f.exception() is not None):
+            debut = time.time()
+            f = _pool_semantique.submit(contextvars.copy_context().run, tache)
+            _sem_en_cours[cle] = (f, debut)
+            f.add_done_callback(lambda _f, k=cle: _sem_oublier(k, _f))
+        return f, debut
+
+
+def _sem_oublier(cle: str, f: Future) -> None:
+    if f.exception() is None:  # réussi : en cache
+        with _sem_lock:
+            if _sem_en_cours.get(cle, (None,))[0] is f:
+                del _sem_en_cours[cle]
+
+
+def _nb_semantiques_en_cours() -> int:
+    with _sem_lock:
+        return sum(1 for f, _ in _sem_en_cours.values() if not f.done())
 
 
 # --------------------------------------------------------------------------
@@ -1272,6 +1318,7 @@ def impresso_status() -> dict:
         "ratelimit": dict(DERNIER_RATELIMIT) or "pas encore relevé (aucun appel à l'API depuis le démarrage du serveur)",
         **_cache_stats(),
         "telechargements_en_cours": _nb_en_cours(),
+        "recherches_semantiques_en_cours": _nb_semantiques_en_cours(),
     }
 
 
@@ -1985,6 +2032,10 @@ def impresso_similaires(
       (défaut 50, max 100), triés par pertinence ; la réponse en garde
       `limite` à partir de `offset`. Plus de candidats = meilleur rappel,
       mais appel plus long et plus coûteux en quota.
+    Durée : une recherche sémantique prend souvent 25 à 60 s chez Impresso.
+    Au-delà d'environ 40 s, l'outil rend la main avec incomplet=True ; la
+    recherche continue en arrière-plan : relancer le même appel 20 à 30 s plus
+    tard, le résultat vient alors du cache (instantané, sans nouvel appel).
     Le score est relatif au meilleur résultat de CETTE requête (1,0 = le plus
     proche) : il ne se compare pas d'une requête à l'autre. Une requête filtrée
     renvoie toujours des résultats, même si aucun n'est pertinent.
@@ -2030,7 +2081,7 @@ def impresso_similaires(
     candidats = max(1, min(candidats, CANDIDATS_MAX))
     besoin = offset + limite + (1 if id else 0)
     demandes = min(max(candidats, besoin), CANDIDATS_MAX)
-    res = _appel(lambda c: c.search.find(
+    appel = lambda c: c.search.find(  # noqa: E731
         embedding=emb,
         order_by="-relevance",
         date_range=_dates(date_debut, date_fin),
@@ -2039,9 +2090,32 @@ def impresso_similaires(
         country=_liste(pays),
         limit=demandes,
         offset=0,
-    ))
+    )
+    # v1.0.02 : cache du résultat + recherche en arrière-plan bornée à BUDGET_S.
+    cle = _cle("similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
+               json.dumps(_liste(langue)), json.dumps(_liste(pays)), str(demandes))
+    resultat = _calcul_lire(cle)
+    resultat_depuis_cache = resultat is not None
+    if resultat is None:
+        f, lance = _recherche_semantique(cle, appel)
+        try:
+            resultat = f.result(timeout=max(1.0, BUDGET_S - (time.time() - t0)))
+        except DelaiDepasse:
+            ecoule = round(time.time() - lance)
+            return {
+                **source,
+                "incomplet": True,
+                "etat": "recherche en cours chez Impresso",
+                "message": (f"La recherche sémantique tourne depuis {ecoule} s (elle prend souvent "
+                            "25 à 60 s). Elle continue en arrière-plan : relancer EXACTEMENT le même "
+                            "appel dans 20 à 30 s, le résultat sera servi depuis le cache. Avec une "
+                            "période plus courte (date_debut, date_fin) ou moins de candidats, "
+                            "la recherche est plus rapide."),
+                "candidats_demandes": demandes,
+                "duree_s": round(time.time() - t0, 1),
+            }
     tous = []
-    for d in res.raw.get("data", []):
+    for d in resultat.get("data", []):
         if id and d.get("id") == id:
             continue
         a = _resume_article(d)
@@ -2062,7 +2136,9 @@ def impresso_similaires(
         **source,
         "modele": emb.split(":", 1)[0] if isinstance(emb, str) and ":" in emb else None,
         "embedding_depuis_cache": du_cache,
-        "total": res.total,
+        "total": resultat.get("total"),
+        "resultat_depuis_cache": resultat_depuis_cache,
+        "duree_recherche_impresso_s": resultat.get("duree_recherche_s"),
         "candidats_demandes": demandes,
         "candidats_recus": len(tous),
         "tri": "pertinence (order_by=-relevance)",
@@ -2756,6 +2832,7 @@ async def sante(request):
         "instance": instance_courante(),
         **_cache_stats(verifier=False),
         "telechargements_en_cours": _nb_en_cours(),
+        "recherches_semantiques_en_cours": _nb_semantiques_en_cours(),
     })
 
 

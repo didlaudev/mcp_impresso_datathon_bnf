@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.02 — 2026-11-06 (développement)
+
+- **`impresso_similaires` rend la main avant la coupure de 60 s** : la recherche par embedding (souvent 25 à 60 s chez Impresso) tourne dans un pool à part. Après `MCP_BUDGET_S` (40 s par défaut), l'outil répond `incomplet: true` ; la recherche continue en arrière-plan et son résultat est mis en cache. Le même appel relancé 20 à 30 s plus tard le sert aussitôt (`resultat_depuis_cache`), sans nouvel appel à l'API. Deux appels identiques simultanés partagent une seule recherche. `impresso_status` indique les recherches en cours (`recherches_semantiques_en_cours`).
+
 ## 1.0.01 — 2026-11-06 (développement)
 
 Version intermédiaire de développement, vers la 1.1.0. Trois correctifs.
@@ -41,6 +45,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.02 — 2026-11-06 (development)
+
+- **`impresso_similaires` returns before the 60 s cut-off**: the embedding search (often 25 to 60 s on Impresso's side) runs in a separate pool. After `MCP_BUDGET_S` (40 s by default) the tool answers `incomplet: true`; the search goes on in the background and its result is cached. The same call made again 20 to 30 s later returns it at once (`resultat_depuis_cache`), with no new API call. Two identical simultaneous calls share a single search. `impresso_status` shows the searches in progress (`recherches_semantiques_en_cours`).
 
 ## 1.0.01 — 2026-11-06 (development)
 
