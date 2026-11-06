@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.07 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.08 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -156,7 +156,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.07 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.08 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -2344,11 +2344,26 @@ _AGENCES = [
     ("ATS", r"\bA\.?\s?T\.?\s?S\b|\(ag\.?\)|\bag\.\s"), ("Tass", r"\bTass\b"), ("Extel", r"\bExtel\b"),
     ("Domei", r"\bDomei\b"), ("AFP", r"\bA\.?\s?F\.?\s?P\b"),
 ]
+_COMMUNIQUES = [
+    ("communiqué allemand", r"communiqu[ée]s?\s+(?:officiels?\s+)?allemands?|\bOKW\b|Oberkommando\s+der\s+Wehrmacht|Wehrmachtsbericht|(?<!italienische )(?<!italienischer )Wehrmachtbericht|deutsche[rn]?\s+Heeresbericht"),
+    ("communiqué italien", r"communiqu[ée]s?\s+(?:officiels?\s+)?italiens?|forces\s+armées\s+italiennes|italienische[rn]?\s+(?:Wehrmacht|Heeres)bericht|italienische[rn]?\s+Hauptquartier"),
+    ("communiqué britannique", r"communiqu[ée]s?\s+(?:officiels?\s+)?(?:\w?ritanniques?|anglais)|communiqu[ée].{0,30}Moyen[- ]Orient|GQG\s+du\s+Moyen|G\.\s?Q\.\s?G\.\s+du\s+Moyen|britische[rn]?\s+Heeresbericht|Middle\s+East\s+communiqu"),
+    ("communiqué soviétique", r"communiqu[ée]s?\s+(?:officiels?\s+)?(?:soviétiques?|russes?)|sowjetische[rn]?\s+Heeresbericht"),
+    ("communiqué français", r"communiqu[ée]s?\s+(?:officiels?\s+)?français|Comité\s+national\s+(?:de\s+la\s+)?France\s+libre|Französische[sn]?\s+Nationalkomitee"),
+    ("communiqué américain", r"communiqu[ée]s?\s+(?:officiels?\s+)?américains?|amerikanische[rn]?\s+Heeresbericht"),
+    ("communiqué japonais", r"communiqu[ée]s?\s+(?:officiels?\s+)?japonais|japanische[rn]?\s+Heeresbericht"),
+]
 DEPECHES_TAILLE_MAX = 100   # au-delà : groupes de bruit (annonces, emprunts : c307 = 42 220 passages)
 
 
 def _agences(texte: str) -> list[str]:
     return [nom for nom, motif in _AGENCES if re.search(motif, texte or "")]
+
+
+def _sources(texte: str) -> list[str]:
+    """Agences et communiqués officiels cités dans l'extrait (v1.0.08)."""
+    return _agences(texte) + [nom for nom, motif in _COMMUNIQUES
+                              if re.search(motif, texte or "", re.IGNORECASE)]
 
 
 def _noms_journaux() -> dict[str, str]:
@@ -2385,7 +2400,7 @@ def _decrire_groupe(g: dict, passages: dict | None, noms: dict) -> dict:
         "premiere_date": (debut or "")[:10] or None,
         "derniere_date": (fin or "")[:10] or None,
         "delai_jours": delai,
-        "agences_citees": _agences(extrait),
+        "sources_citees": _sources(extrait),
         "extrait": extrait[:500] + ("…" if len(extrait) > 500 else ""),
     }
     if passages is None:
@@ -2444,7 +2459,7 @@ def impresso_depeches(
 
     Pour chaque groupe (un même texte repris) : nombre de reprises, recouvrement
     du texte (%), première et dernière date, délai en jours, agences citées dans
-    l'extrait (Reuter, Havas, DNB, ATS…), extrait lisible, et la liste des
+    l'extrait (Reuter, Havas, DNB, ATS…, communiqués officiels), extrait lisible, et la liste des
     reprises par date (journal, article, position dans le texte, lien).
     Synthèse : journaux qui reprennent le plus, et journaux qui publient en premier.
 
@@ -2457,6 +2472,9 @@ def impresso_depeches(
     - delai_max : écart maximal en jours entre première et dernière reprise ;
       recouvrement_min : part de texte commun minimale (0 à 100).
     - limite : groupes (1 à 30, défaut 10) ; reprises_par_groupe : 1 à 50.
+    Sources citées : agences (Reuter, Havas, DNB, ATS, United Press…) et
+    communiqués officiels (allemand / OKW, italien, britannique, soviétique,
+    France libre…) repérés dans l'extrait.
     Le texte des reprises n'est pas fourni par l'API (titres sous droits) : pour
     le lire, impresso_passages(ids=[article_id…]). Ne consomme pas de quota.
     """
@@ -2474,7 +2492,7 @@ def impresso_depeches(
             if dates:
                 detail["premiere_date"], detail["derniere_date"] = min(dates), max(dates)
                 detail["delai_jours"] = (dt.date.fromisoformat(max(dates)) - dt.date.fromisoformat(min(dates))).days
-        for k in ("recouvrement_pct", "extrait", "agences_citees"):
+        for k in ("recouvrement_pct", "extrait", "sources_citees"):
             detail.pop(k, None)
         return {"groupe": detail, "duree_s": round(time.time() - t0, 1)}
 
@@ -2490,13 +2508,23 @@ def impresso_depeches(
     termes = _variantes(term, variantes)[:6] or [None]
     vus: dict[str, dict] = {}
     totaux = {}
+    # v1.0.08 : l'API renvoie souvent le même groupe plusieurs fois dans une page.
+    # On demande une marge (3 × limite) et, si besoin, jusqu'à 3 pages par mot.
+    page = min(max(limite * 3, 10), 90)
     for t in termes:
-        r = _appel(lambda c, t=t: c.text_reuse.clusters.find(
-            term=t, order_by="-passages-count", limit=limite, **filtres))
-        totaux[t or "(tous)"] = r.total
-        for g in r.raw.get("data", []):
-            if g.get("id") and g["id"] not in vus:  # l'API renvoie parfois deux fois le même groupe
-                vus[g["id"]] = g
+        uniques_t, offset = set(), 0
+        for _ in range(3):
+            r = _appel(lambda c, t=t, o=offset: c.text_reuse.clusters.find(
+                term=t, order_by="-passages-count", limit=page, offset=o, **filtres))
+            totaux[t or "(tous)"] = r.total
+            data = r.raw.get("data", [])
+            for g in data:
+                if g.get("id"):
+                    uniques_t.add(g["id"])
+                    vus.setdefault(g["id"], g)
+            offset += len(data)
+            if not data or offset >= (r.total or 0) or len(uniques_t) >= limite:
+                break
     groupes = sorted(vus.values(), key=lambda g: -(g.get("clusterSize") or 0))[:limite]
 
     # Reprises de chaque groupe : en parallèle (2 à la fois), dans la limite de BUDGET_S.

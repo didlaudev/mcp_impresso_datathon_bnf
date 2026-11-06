@@ -77,7 +77,7 @@ Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_ca
 
 ### `impresso_depeches` — suivre une dépêche d'un journal à l'autre
 
-S'appuie sur la réutilisation de texte détectée par Impresso. Pour chaque groupe (un même texte repris) : nombre de reprises, recouvrement du texte, première et dernière date, délai en jours, agences citées dans l'extrait (Reuter, Havas, DNB, ATS…), extrait lisible et liste des reprises par date (journal, article, lien). Une synthèse indique les journaux qui reprennent le plus et ceux qui publient en premier.
+S'appuie sur la réutilisation de texte détectée par Impresso. Pour chaque groupe (un même texte repris) : nombre de reprises, recouvrement du texte, première et dernière date, délai en jours, sources citées dans l'extrait (agences : Reuter, Havas, DNB, ATS… ; communiqués officiels : allemand, italien, britannique, France libre…), extrait lisible et liste des reprises par date (journal, article, lien). Une synthèse indique les journaux qui reprennent le plus et ceux qui publient en premier.
 
 - `term` / `variantes` : mot du texte repris ; `groupe_id` : détailler un groupe.
 - `taille_min` / `taille_max` (défaut 2 à 100 reprises : au-delà, surtout des annonces répétées), `delai_max` (jours), `recouvrement_min` (%).

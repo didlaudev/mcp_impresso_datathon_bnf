@@ -77,7 +77,7 @@ Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caractere
 
 ### `impresso_depeches` — follow a dispatch from one newspaper to another
 
-Builds on the text reuse detected by Impresso. For each group (the same text reprinted): number of reprints, text overlap, first and last date, delay in days, agencies named in the sample (Reuter, Havas, DNB, ATS…), readable sample and the list of reprints by date (newspaper, article, link). A summary shows which newspapers reprint the most and which publish first.
+Builds on the text reuse detected by Impresso. For each group (the same text reprinted): number of reprints, text overlap, first and last date, delay in days, sources named in the sample (agencies: Reuter, Havas, DNB, ATS…; official communiqués: German, Italian, British, Free French…), readable sample and the list of reprints by date (newspaper, article, link). A summary shows which newspapers reprint the most and which publish first.
 
 - `term` / `variantes`: a word of the reprinted text; `groupe_id`: detail one group.
 - `taille_min` / `taille_max` (default 2 to 100 reprints: beyond that, mostly repeated advertisements), `delai_max` (days), `recouvrement_min` (%).

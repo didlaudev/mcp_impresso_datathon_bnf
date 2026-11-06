@@ -2,6 +2,12 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.08 — 2026-11-06 (développement)
+
+- **`impresso_depeches`** :
+  - le nombre de groupes demandé est atteint : l'API renvoyant souvent le même groupe plusieurs fois dans une page, le serveur demande une marge (3 × `limite`) et, si besoin, jusqu'à 3 pages par mot (test du 06/11 : 7 groupes au lieu de 10) ;
+  - `sources_citees` remplace `agences_citees` : agences et **communiqués officiels** (allemand / OKW, italien, britannique / GQG du Moyen-Orient, soviétique, France libre, américain, japonais), en français et en allemand, avec tolérance aux erreurs d'OCR courantes.
+
 ## 1.0.07 — 2026-11-06 (développement)
 
 - **Nouvel outil `impresso_depeches`** (propagation des dépêches) : s'appuie sur la réutilisation de texte détectée par Impresso (`text_reuse`). Pour chaque groupe (un même texte repris d'un journal à l'autre) : nombre de reprises, recouvrement, première et dernière date, délai en jours, agences citées dans l'extrait, extrait lisible, reprises par date avec journal, article et lien. Synthèse : journaux qui reprennent le plus et journaux parus en premier. Filtres : mots et variantes, dates, journaux, langue, pays, taille du groupe (2 à 100 par défaut, pour écarter les groupes de bruit), délai, recouvrement ; détail d'un groupe par `groupe_id`. Reprises chargées en parallèle dans la limite de `MCP_BUDGET_S`, mises en cache. Sans quota.
@@ -67,6 +73,12 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.08 — 2026-11-06 (development)
+
+- **`impresso_depeches`**:
+  - the requested number of groups is reached: as the API often returns the same group several times in a page, the server asks for a margin (3 × `limite`) and, if needed, up to 3 pages per word (test of 6 Nov: 7 groups instead of 10);
+  - `sources_citees` replaces `agences_citees`: agencies and **official communiqués** (German / OKW, Italian, British / Middle East GHQ, Soviet, Free French, American, Japanese), in French and German, tolerant of common OCR errors.
 
 ## 1.0.07 — 2026-11-06 (development)
 
