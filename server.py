@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.03 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.04 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -155,7 +155,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.03 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.04 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -655,7 +655,7 @@ def _article_brut(item_id: str) -> tuple[dict, bool]:
 # rendu la main ; le résultat atterrit dans le cache pour l'appel suivant.
 _pool = ThreadPoolExecutor(max_workers=PARALLELE, thread_name_prefix="impresso")
 _en_cours: dict[str, Future] = {}
-_en_cours_lock = threading.Lock()
+_en_cours_lock = threading.RLock()  # v1.0.04 : réentrant (add_done_callback peut rappeler tout de suite)
 
 
 def _telecharger(item_id: str) -> Future:
@@ -689,7 +689,7 @@ def _nb_en_cours() -> int:
 # les mêmes paramètres le sert aussitôt.
 _pool_semantique = ThreadPoolExecutor(max_workers=2, thread_name_prefix="impresso-sem")
 _sem_en_cours: dict[str, tuple[Future, float]] = {}
-_sem_lock = threading.Lock()
+_sem_lock = threading.RLock()  # v1.0.04 : réentrant (add_done_callback peut rappeler tout de suite)
 
 
 DELAI_SEMANTIQUE_S = float(os.getenv("MCP_DELAI_SEMANTIQUE_S", "180"))
@@ -714,11 +714,21 @@ def _client_lent(c):
     return ImpressoApiResourcesBase(api)
 
 
-def _recherche_semantique(cle: str, appel) -> tuple[Future, float]:
+def _recherche_semantique(cle: str, appel, comptage=None) -> tuple[Future, float]:
     """Future partagée par clé : jamais deux fois la même recherche en parallèle.
-    Renvoie (future, heure de lancement)."""
+    `comptage` (mode hybride) : recherche par mots-clés seule, pour connaître
+    la taille du sous-ensemble ; s'il est vide, la recherche par le sens est
+    évitée. Renvoie (future, heure de lancement)."""
     def tache():
         t = time.time()
+        sous_ensemble = None
+        if comptage is not None:
+            sous_ensemble = _appel(lambda c: comptage(c)).total
+            if not sous_ensemble:
+                data = {"data": [], "total": 0, "sous_ensemble": 0,
+                        "duree_recherche_s": round(time.time() - t, 1), "le": _maintenant()}
+                _calcul_ecrire(cle, data)
+                return data
         try:
             res = _appel(lambda c: appel(_client_lent(c)), reessayer_delai=False)
         except Exception as e:
@@ -729,6 +739,7 @@ def _recherche_semantique(cle: str, appel) -> tuple[Future, float]:
                     "pour réduire le corpus, ou diminuer `candidats`.") from e
             raise
         data = {"data": res.raw.get("data", []), "total": res.total,
+                "sous_ensemble": sous_ensemble,
                 "duree_recherche_s": round(time.time() - t, 1), "le": _maintenant()}
         _calcul_ecrire(cle, data)
         return data
@@ -2048,6 +2059,9 @@ def impresso_similaires(
     limite: int = 10,
     offset: int = 0,
     candidats: int = CANDIDATS_DEFAUT,
+    term: str | None = None,
+    variantes: str | list[str] | None = None,
+    tous_les_mots: bool = True,
 ) -> dict:
     """Recherche sémantique (embeddings Impresso) : articles PROCHES PAR LE SENS,
     même sans les mots exacts ni la même graphie (Hakeim / Hacheim / Harkeim).
@@ -2063,6 +2077,17 @@ def impresso_similaires(
       Le texte envoyé au modèle est limité à 2000 caractères.
 
     Filtres : date_debut, date_fin ('AAAA-MM-JJ'), journal_id, langue, pays.
+
+    MODE HYBRIDE (mots-clés + sens) : term et/ou variantes, comme dans
+    impresso_search (variantes en OU : 'Hakeim,Hacheim,Hakim' ;
+    tous_les_mots=True : tous les mots de term). Seuls les articles qui
+    CONTIENNENT ces mots sont gardés, puis ils sont classés par proximité de
+    sens avec le texte (ou l'article) de départ. Exemple : term='Hakeim',
+    variantes='Hacheim,Hakim', texte='prisonniers traités comme francs-tireurs'.
+    La réponse indique la taille du sous-ensemble (articles contenant les
+    mots) ; s'il est plus petit que `candidats`, TOUS ont été classés.
+    Rappel : un article mal OCRisé (mot déformé) ou non encodé n'y figure pas.
+
     - limite : 1 à 50 (défaut 10) : nombre d'articles renvoyés ; offset pour la suite.
     - candidats : nombre de voisins demandés à Impresso en UN seul appel
       (défaut 50, max 100), triés par pertinence ; la réponse en garde
@@ -2117,7 +2142,12 @@ def impresso_similaires(
     candidats = max(1, min(candidats, CANDIDATS_MAX))
     besoin = offset + limite + (1 if id else 0)
     demandes = min(max(candidats, besoin), CANDIDATS_MAX)
+    mots = _terme(term, tous_les_mots, variantes)  # v1.0.04 : mode hybride
+    filtres_mots = dict(date_range=_dates(date_debut, date_fin), newspaper_id=_liste(journal_id),
+                        language=_liste(langue), country=_liste(pays))
+    comptage = (lambda c: c.search.find(term=mots, limit=1, **filtres_mots)) if mots else None  # noqa: E731
     appel = lambda c: c.search.find(  # noqa: E731
+        term=mots,
         embedding=emb,
         order_by="-relevance",
         date_range=_dates(date_debut, date_fin),
@@ -2129,11 +2159,12 @@ def impresso_similaires(
     )
     # v1.0.02 : cache du résultat + recherche en arrière-plan bornée à BUDGET_S.
     cle = _cle("similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
-               json.dumps(_liste(langue)), json.dumps(_liste(pays)), str(demandes))
+               json.dumps(_liste(langue)), json.dumps(_liste(pays)), str(demandes),
+               json.dumps(_variantes(term, variantes)), str(tous_les_mots))
     resultat = _calcul_lire(cle)
     resultat_depuis_cache = resultat is not None
     if resultat is None:
-        f, lance = _recherche_semantique(cle, appel)
+        f, lance = _recherche_semantique(cle, appel, comptage)
         try:
             resultat = f.result(timeout=max(1.0, BUDGET_S - (time.time() - t0)))
         except DelaiDepasse:
@@ -2164,6 +2195,23 @@ def impresso_similaires(
     for rang, a in enumerate(tous, start=1):
         a["rang"] = rang
     articles = tous[offset:offset + limite]
+    hybride = {}
+    if mots:
+        n = resultat.get("sous_ensemble")
+        hybride = {"mode": "hybride (mots-clés + sens)",
+                   "mots": _variantes(term, variantes),
+                   "articles_contenant_les_mots": n}
+        if n == 0:
+            hybride["message"] = ("Aucun article ne contient ces mots avec ces filtres : essayer "
+                                  "d'autres graphies (variantes) ou élargir la période.")
+        elif isinstance(n, int):
+            hybride["classement"] = (f"exhaustif : les {n} articles contenant les mots ont tous été classés"
+                                     if n <= demandes else
+                                     f"partiel : {demandes} plus proches parmi {n} (augmenter `candidats`, max {CANDIDATS_MAX}, "
+                                     "ou restreindre la période)")
+    else:
+        hybride = {"mode": "sémantique seule"}
+
     sortie_avert = {}
     if besoin > CANDIDATS_MAX:
         sortie_avert["avertissement"] = (f"offset + limite dépasse {CANDIDATS_MAX} candidats : "
@@ -2172,6 +2220,7 @@ def impresso_similaires(
         **source,
         "modele": emb.split(":", 1)[0] if isinstance(emb, str) and ":" in emb else None,
         "embedding_depuis_cache": du_cache,
+        **hybride,
         "total": resultat.get("total"),
         "resultat_depuis_cache": resultat_depuis_cache,
         "duree_recherche_impresso_s": resultat.get("duree_recherche_s"),

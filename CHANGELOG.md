@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.04 — 2026-11-06 (développement)
+
+- **`impresso_similaires` : mode hybride mots-clés + sens.** Nouveaux paramètres `term`, `variantes` et `tous_les_mots`, comme dans `impresso_search`. Seuls les articles qui contiennent ces mots (les filtres sont appliqués par Impresso avant la similarité) sont classés par proximité de sens avec le texte ou l'article de départ. La réponse indique le nombre d'articles qui contiennent les mots et si le classement est exhaustif ou partiel ; quand aucun article ne les contient, la recherche par le sens n'est pas lancée.
+- **Blocage possible corrigé** : quand une recherche sémantique (ou un téléchargement d'article) se terminait avant d'être enregistrée, le nettoyage s'exécutait dans le fil qui tenait déjà le verrou et le serveur se figeait. Les deux verrous sont maintenant réentrants.
+
 ## 1.0.03 — 2026-11-06 (développement)
 
 - **`impresso_similaires` sans filtre de dates** : le client Impresso abandonnait toute lecture au bout de 45 s, et le serveur réessayait trois fois la même recherche (échec `ReadTimeout` après environ 150 s). Les recherches sémantiques en arrière-plan utilisent maintenant un client HTTP à part, avec un délai de lecture de 180 s (`MCP_DELAI_SEMANTIQUE_S`) ; le délai de 45 s des autres appels ne change pas. Un délai dépassé n'est plus réessayé (ce n'est pas une coupure réseau) et donne un message clair (`RechercheTropLongue`) qui conseille d'ajouter un filtre.
@@ -49,6 +54,11 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.04 — 2026-11-06 (development)
+
+- **`impresso_similaires`: hybrid keyword + meaning mode.** New parameters `term`, `variantes` and `tous_les_mots`, as in `impresso_search`. Only articles that contain these words (Impresso applies the filters before the similarity search) are ranked by closeness in meaning to the starting text or article. The response reports how many articles contain the words and whether the ranking is exhaustive or partial; when no article contains them, the meaning search is skipped.
+- **Possible deadlock fixed**: when a semantic search (or an article download) finished before being registered, the clean-up ran in the thread that already held the lock and the server froze. Both locks are now re-entrant.
 
 ## 1.0.03 — 2026-11-06 (development)
 
