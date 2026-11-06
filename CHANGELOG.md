@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.05 — 2026-11-06 (développement)
+
+- **Mode hybride d'`impresso_similaires` refait.** Test du 06/11 : avec `term` et `embedding` dans le même appel, Impresso ne classait pas les articles contenant les mots ; il croisait seulement les 100 plus proches voisins avec ces mots (1 article sur 312 pour « Hakeim », juin–juillet 1942, en 171 s). Désormais le serveur récupère par mots-clés TOUS les articles qui contiennent les mots (jusqu'à 1000, par pages de 50, avec leur embedding : `include_embeddings=True`) et les classe lui-même selon le **cosinus réel** avec la requête. Le classement est exhaustif, le score est comparable d'une requête à l'autre, et les articles sans embedding (OCR faible, texte court) sont listés à part (`sans_embedding`).
+
 ## 1.0.04 — 2026-11-06 (développement)
 
 - **`impresso_similaires` : mode hybride mots-clés + sens.** Nouveaux paramètres `term`, `variantes` et `tous_les_mots`, comme dans `impresso_search`. Seuls les articles qui contiennent ces mots (les filtres sont appliqués par Impresso avant la similarité) sont classés par proximité de sens avec le texte ou l'article de départ. La réponse indique le nombre d'articles qui contiennent les mots et si le classement est exhaustif ou partiel ; quand aucun article ne les contient, la recherche par le sens n'est pas lancée.
@@ -54,6 +58,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.05 — 2026-11-06 (development)
+
+- **`impresso_similaires` hybrid mode rebuilt.** Test of 6 Nov: with `term` and `embedding` in the same call, Impresso did not rank the articles containing the words; it only intersected the 100 nearest neighbours with those words (1 article out of 312 for "Hakeim", June–July 1942, in 171 s). The server now fetches ALL articles containing the words by keyword search (up to 1000, in pages of 50, with their embeddings: `include_embeddings=True`) and ranks them itself by **true cosine similarity** with the query. The ranking is exhaustive, the score is comparable across queries, and articles without an embedding (poor OCR, short text) are listed separately (`sans_embedding`).
 
 ## 1.0.04 — 2026-11-06 (development)
 

@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.04 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.05 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -155,7 +155,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.04 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.05 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -714,13 +714,17 @@ def _client_lent(c):
     return ImpressoApiResourcesBase(api)
 
 
-def _recherche_semantique(cle: str, appel, comptage=None) -> tuple[Future, float]:
+def _recherche_semantique(cle: str, appel, comptage=None, calcul=None) -> tuple[Future, float]:
     """Future partagée par clé : jamais deux fois la même recherche en parallèle.
     `comptage` (mode hybride) : recherche par mots-clés seule, pour connaître
     la taille du sous-ensemble ; s'il est vide, la recherche par le sens est
     évitée. Renvoie (future, heure de lancement)."""
     def tache():
         t = time.time()
+        if calcul is not None:  # v1.0.05 : mode hybride calculé par le serveur
+            data = {**calcul(), "duree_recherche_s": round(time.time() - t, 1), "le": _maintenant()}
+            _calcul_ecrire(cle, data)
+            return data
         sous_ensemble = None
         if comptage is not None:
             sous_ensemble = _appel(lambda c: comptage(c)).total
@@ -752,6 +756,74 @@ def _recherche_semantique(cle: str, appel, comptage=None) -> tuple[Future, float
             _sem_en_cours[cle] = (f, debut)
             f.add_done_callback(lambda _f, k=cle: _sem_oublier(k, _f))
         return f, debut
+
+
+HYBRIDE_PAGE = 50       # articles par page de recherche par mots-clés
+HYBRIDE_MAX = 1000      # articles classés au plus en mode hybride
+
+
+def _vecteurs_gte(obj, profondeur: int = 0) -> list[str]:
+    """Embeddings textuels (« gte-768:… ») trouvés dans un résultat de recherche,
+    quel que soit le nom du champ qui les porte."""
+    if isinstance(obj, str):
+        return [obj] if obj.startswith("gte-") and ":" in obj else []
+    if profondeur > 3:
+        return []
+    if isinstance(obj, dict):
+        return [v for x in obj.values() for v in _vecteurs_gte(x, profondeur + 1)]
+    if isinstance(obj, list):
+        return [v for x in obj for v in _vecteurs_gte(x, profondeur + 1)]
+    return []
+
+
+def _sans_vecteurs(obj, profondeur: int = 0):
+    """Copie d'un résultat sans ses embeddings (pour le cache)."""
+    if profondeur > 3:
+        return obj
+    if isinstance(obj, dict):
+        return {k: _sans_vecteurs(v, profondeur + 1) for k, v in obj.items() if not _vecteurs_gte(v)}
+    return obj
+
+
+def _cosinus(a: list[float], b: list[float]) -> float | None:
+    if not a or len(a) != len(b):
+        return None
+    na = sum(x * x for x in a) ** 0.5
+    nb = sum(x * x for x in b) ** 0.5
+    return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else None
+
+
+def _classement_hybride(emb: str, mots, filtres: dict) -> dict:
+    """v1.0.05 — Mode hybride exact : tous les articles qui contiennent les mots
+    (recherche par mots-clés, avec leurs embeddings), classés par le serveur
+    selon le vrai cosinus avec la requête. (Le couple term + embedding chez
+    Impresso ne fait que croiser les K plus proches voisins avec les mots.)"""
+    from impresso.util.embeddings import embedding_to_vector
+    modele = emb.split(":", 1)[0]
+    vq = embedding_to_vector(emb)
+    classes, sans, total, offset = [], [], None, 0
+    while offset < HYBRIDE_MAX:
+        r = _appel(lambda c, o=offset: c.search.find(
+            term=mots, include_embeddings=True, order_by="date",
+            limit=HYBRIDE_PAGE, offset=o, **filtres))
+        if total is None:
+            total = r.total or 0
+        page = r.raw.get("data", [])
+        for d in page:
+            vs = [v for v in _vecteurs_gte(d) if v.split(":", 1)[0] == modele]
+            cos = _cosinus(vq, embedding_to_vector(vs[0])) if vs else None
+            propre = _sans_vecteurs(d)
+            if cos is None:
+                sans.append(propre)
+            else:
+                propre["cosinus"] = round(cos, 4)
+                classes.append(propre)
+        offset += len(page)
+        if not page or offset >= total:
+            break
+    classes.sort(key=lambda d: -d["cosinus"])
+    return {"data": classes, "total": total or 0, "sous_ensemble": total or 0,
+            "examines": offset, "sans_embedding": sans[:200], "nb_sans_embedding": len(sans)}
 
 
 def _sem_oublier(cle: str, f: Future) -> None:
@@ -2080,13 +2152,16 @@ def impresso_similaires(
 
     MODE HYBRIDE (mots-clés + sens) : term et/ou variantes, comme dans
     impresso_search (variantes en OU : 'Hakeim,Hacheim,Hakim' ;
-    tous_les_mots=True : tous les mots de term). Seuls les articles qui
-    CONTIENNENT ces mots sont gardés, puis ils sont classés par proximité de
-    sens avec le texte (ou l'article) de départ. Exemple : term='Hakeim',
-    variantes='Hacheim,Hakim', texte='prisonniers traités comme francs-tireurs'.
-    La réponse indique la taille du sous-ensemble (articles contenant les
-    mots) ; s'il est plus petit que `candidats`, TOUS ont été classés.
-    Rappel : un article mal OCRisé (mot déformé) ou non encodé n'y figure pas.
+    tous_les_mots=True : tous les mots de term). TOUS les articles qui
+    CONTIENNENT ces mots (jusqu'à 1000) sont récupérés avec leur embedding,
+    puis classés par le serveur selon le cosinus réel avec le texte (ou
+    l'article) de départ. Exemple : term='Hakeim', variantes='Hacheim,Hakim',
+    texte='prisonniers traités comme francs-tireurs'. `candidats` est alors
+    sans effet. Le score est le cosinus (comparable d'une requête à l'autre).
+    Les articles qui contiennent les mots mais n'ont pas d'embedding (OCR
+    faible, texte court) sont listés à part (sans_embedding).
+    Rappel : un article où le mot est déformé par l'OCR n'y figure pas :
+    ajouter la graphie fautive aux variantes.
 
     - limite : 1 à 50 (défaut 10) : nombre d'articles renvoyés ; offset pour la suite.
     - candidats : nombre de voisins demandés à Impresso en UN seul appel
@@ -2145,7 +2220,6 @@ def impresso_similaires(
     mots = _terme(term, tous_les_mots, variantes)  # v1.0.04 : mode hybride
     filtres_mots = dict(date_range=_dates(date_debut, date_fin), newspaper_id=_liste(journal_id),
                         language=_liste(langue), country=_liste(pays))
-    comptage = (lambda c: c.search.find(term=mots, limit=1, **filtres_mots)) if mots else None  # noqa: E731
     appel = lambda c: c.search.find(  # noqa: E731
         term=mots,
         embedding=emb,
@@ -2164,7 +2238,8 @@ def impresso_similaires(
     resultat = _calcul_lire(cle)
     resultat_depuis_cache = resultat is not None
     if resultat is None:
-        f, lance = _recherche_semantique(cle, appel, comptage)
+        calcul = (lambda: _classement_hybride(emb, mots, filtres_mots)) if mots else None  # noqa: E731
+        f, lance = _recherche_semantique(cle, appel, calcul=calcul)
         try:
             resultat = f.result(timeout=max(1.0, BUDGET_S - (time.time() - t0)))
         except DelaiDepasse:
@@ -2186,9 +2261,10 @@ def impresso_similaires(
         if id and d.get("id") == id:
             continue
         a = _resume_article(d)
-        for k in ("score", "relevanceScore", "similarity"):
+        for k in ("cosinus", "score", "relevanceScore", "similarity"):
             if d.get(k) is not None:
                 a["score"] = d[k]
+                break
         tous.append({k: v for k, v in a.items() if v is not None})
     # Sécurité : tri par score décroissant (stable : garde l'ordre de l'API à égalité).
     tous.sort(key=lambda a: -(a["score"] if isinstance(a.get("score"), (int, float)) else -1))
@@ -2197,23 +2273,38 @@ def impresso_similaires(
     articles = tous[offset:offset + limite]
     hybride = {}
     if mots:
-        n = resultat.get("sous_ensemble")
-        hybride = {"mode": "hybride (mots-clés + sens)",
+        n = resultat.get("sous_ensemble") or 0
+        examines = resultat.get("examines", 0)
+        nb_sans = resultat.get("nb_sans_embedding", 0)
+        hybride = {"mode": "hybride (mots-clés + sens, classé par le serveur)",
                    "mots": _variantes(term, variantes),
-                   "articles_contenant_les_mots": n}
+                   "articles_contenant_les_mots": n,
+                   "articles_classes": len(tous),
+                   "tri": "cosinus réel avec la requête (de -1 à 1 ; comparable d'une requête à l'autre)",
+                   "score": "cosinus"}
         if n == 0:
             hybride["message"] = ("Aucun article ne contient ces mots avec ces filtres : essayer "
                                   "d'autres graphies (variantes) ou élargir la période.")
-        elif isinstance(n, int):
-            hybride["classement"] = (f"exhaustif : les {n} articles contenant les mots ont tous été classés"
-                                     if n <= demandes else
-                                     f"partiel : {demandes} plus proches parmi {n} (augmenter `candidats`, max {CANDIDATS_MAX}, "
-                                     "ou restreindre la période)")
+        else:
+            hybride["classement"] = (f"exhaustif : les {n} articles contenant les mots ont été examinés"
+                                     if examines >= n else
+                                     f"partiel : {examines} premiers articles examinés sur {n} (maximum "
+                                     f"{HYBRIDE_MAX}) : restreindre la période ou les journaux")
+        if nb_sans:
+            hybride["sans_embedding"] = {
+                "nombre": nb_sans,
+                "explication": ("articles qui contiennent les mots mais n'ont pas d'embedding chez "
+                                "Impresso (OCR-QA < 0,6 ou moins de 200 caractères) : non classés "
+                                "par le sens, à lire directement"),
+                "ids": [d.get("id") for d in resultat.get("sans_embedding", [])][:50],
+            }
     else:
-        hybride = {"mode": "sémantique seule"}
+        hybride = {"mode": "sémantique seule",
+                   "tri": "pertinence (order_by=-relevance)",
+                   "score": "relatif au meilleur résultat de cette requête (1,0 = le plus proche)"}
 
     sortie_avert = {}
-    if besoin > CANDIDATS_MAX:
+    if besoin > CANDIDATS_MAX and not mots:
         sortie_avert["avertissement"] = (f"offset + limite dépasse {CANDIDATS_MAX} candidats : "
                                          "la fin de la liste n'est pas disponible.")
     return {
@@ -2224,10 +2315,7 @@ def impresso_similaires(
         "total": resultat.get("total"),
         "resultat_depuis_cache": resultat_depuis_cache,
         "duree_recherche_impresso_s": resultat.get("duree_recherche_s"),
-        "candidats_demandes": demandes,
-        "candidats_recus": len(tous),
-        "tri": "pertinence (order_by=-relevance)",
-        "score": "relatif au meilleur résultat de cette requête (1,0 = le plus proche)",
+        **({} if mots else {"candidats_demandes": demandes, "candidats_recus": len(tous)}),
         "offset": offset,
         "articles": articles,
         "ids": [a["id"] for a in articles],
