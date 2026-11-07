@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.14 — 2026-11-07 (développement)
+
+- **Classement par passage : tous les articles longs** (jusqu'à 200 par défaut, `articles_longs_max`, au lieu des 50 mieux classés). Test du 07/11 : le critère « mieux classés » écartait justement les articles dilués (*Die Tat* 15/06 au rang 284 sur 284, *Confédéré* 15/06 au rang 226), puisqu'un article dilué est mal classé par construction. Encodages en parallèle (3 à la fois), durée maximale de l'étape portée à 600 s (arrière-plan).
+- **`meilleur_passage` centré sur le mot cherché** (400 caractères), au lieu des 400 premiers caractères du passage.
+
 ## 1.0.13 — 2026-11-07 (développement)
 
 - **Description de `impresso_similaires` réécrite** : les deux modes (sens seul, hybride), le classement par passage, la liste `sans_embedding` et une section **Limites** (articles non encodés, mots déformés par l'OCR, requêtes filtrées qui renvoient toujours des résultats, articles longs, dépêches répétées, durée).
@@ -99,6 +104,11 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.14 — 2026-11-07 (development)
+
+- **Passage ranking: all long articles** (up to 200 by default, `articles_longs_max`, instead of the 50 best-ranked). Test of 7 Nov: the "best-ranked" criterion left out precisely the diluted articles (*Die Tat* 15/06 ranked 284 of 284, *Confédéré* 15/06 ranked 226), since a diluted article ranks low by construction. Embeddings in parallel (3 at a time), maximum duration of the step raised to 600 s (background).
+- **`meilleur_passage` centred on the searched word** (400 characters), instead of the first 400 characters of the passage.
 
 ## 1.0.13 — 2026-11-07 (development)
 

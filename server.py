@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.13 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.14 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.13 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.14 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -796,10 +796,28 @@ def _cosinus(a: list[float], b: list[float]) -> float | None:
 
 
 PASSAGE_SEUIL_MOTS = 500   # article « long » : au moins 500 mots (contentLength)
-PASSAGE_ARTICLES_MAX = 50  # articles longs ré-évalués par passage, au plus
+PASSAGE_ARTICLES_MAX = 200  # articles longs réévalués par passage, au plus (v1.0.14 : 50 → 200)
 PASSAGE_CONTEXTE = 400     # caractères autour du mot pour le passage encodé
 PASSAGE_PAR_ARTICLE = 2    # passages encodés par article, au plus
-PASSAGE_DUREE_MAX = 150    # secondes au plus pour cette étape (arrière-plan)
+PASSAGE_DUREE_MAX = 600    # secondes au plus pour cette étape (arrière-plan)
+PASSAGE_PARALLELE = 3      # encodages simultanés chez Impresso
+PASSAGE_EXTRAIT = 400      # caractères de meilleur_passage affichés, centrés sur le mot
+
+
+def _extrait_centre(texte: str, motif: re.Pattern, n: int) -> str:
+    """Extrait de n caractères centré sur la première occurrence du mot (v1.0.14)."""
+    texte = texte.strip("…").strip()
+    m = motif.search(_normalise(texte))
+    if len(texte) <= n:
+        return texte
+    centre = m.start() if m else 0
+    g = max(0, min(centre - n // 2, len(texte) - n))
+    if g > 0:
+        g = texte.find(" ", g) + 1 or g
+    fin = min(len(texte), g + n)
+    if fin < len(texte):
+        fin = texte.rfind(" ", g, fin) if texte.rfind(" ", g, fin) > centre else fin
+    return ("…" if g > 0 else "") + texte[g:fin].strip() + ("…" if fin < len(texte) else "")
 
 
 def _reclasser_par_passage(classes: list[dict], vq: list[float], a_surligner: list[str],
@@ -818,6 +836,7 @@ def _reclasser_par_passage(classes: list[dict], vq: list[float], a_surligner: li
     futures = {d["id"]: _telecharger(d["id"]) for d in choisis if d.get("id")}
     wait(list(futures.values()), timeout=PASSAGE_DUREE_MAX)
     lus, traites, sans_passage, erreurs = 0, 0, 0, 0
+    a_encoder: list[tuple[dict, str]] = []   # (article, passage)
     for d in choisis:
         f = futures.get(d.get("id"))
         if f is None or not f.done() or f.exception() is not None:
@@ -830,24 +849,35 @@ def _reclasser_par_passage(classes: list[dict], vq: list[float], a_surligner: li
         if not passages:
             sans_passage += 1
             continue
-        meilleur, extrait = None, None
-        for ps in passages:
-            if time.time() - t0 > PASSAGE_DUREE_MAX:
-                break
-            try:
-                e, _ = _embedding_texte(ps["passage"].strip("…")[:EMB_MAX])
-                cos = _cosinus(vq, embedding_to_vector(e))
-            except Exception:
-                cos = None
-            if cos is not None and (meilleur is None or cos > meilleur):
-                meilleur, extrait = cos, ps["passage"]
-        if meilleur is None:
-            erreurs += 1
+        a_encoder += [(d, ps["passage"]) for ps in passages]
+
+    def cosinus_passage(texte_passage: str):
+        if time.time() - t0 > PASSAGE_DUREE_MAX:
+            return None
+        try:
+            e, _ = _embedding_texte(texte_passage.strip("…")[:EMB_MAX])
+            return _cosinus(vq, embedding_to_vector(e))
+        except Exception:
+            return None
+
+    # v1.0.14 : encodages en parallèle (PASSAGE_PARALLELE à la fois)
+    with ThreadPoolExecutor(max_workers=PASSAGE_PARALLELE, thread_name_prefix="impresso-pass") as ex:
+        cosinus = list(ex.map(lambda x: contextvars.copy_context().run(cosinus_passage, x[1]), a_encoder))
+    meilleurs: dict[str, tuple[float, str]] = {}
+    for (d, texte_passage), cos in zip(a_encoder, cosinus):
+        if cos is not None and (d["id"] not in meilleurs or cos > meilleurs[d["id"]][0]):
+            meilleurs[d["id"]] = (cos, texte_passage)
+    avec_passages = {d["id"] for d, _ in a_encoder}
+    for d in choisis:
+        if d.get("id") not in meilleurs:
+            if d.get("id") in avec_passages:
+                erreurs += 1
             continue
+        cos, extrait = meilleurs[d["id"]]
         traites += 1
         d["cosinus_article"] = d["cosinus"]
-        d["cosinus_passage"] = round(meilleur, 4)
-        d["meilleur_passage"] = extrait[:400] + ("…" if len(extrait) > 400 else "")
+        d["cosinus_passage"] = round(cos, 4)
+        d["meilleur_passage"] = _extrait_centre(extrait, motif, PASSAGE_EXTRAIT)
         d["cosinus"] = max(d["cosinus"], d["cosinus_passage"])
     classes.sort(key=lambda d: -d["cosinus"])
     return {"articles_longs": len(longs), "reevalues": traites, "sans_passage_trouve": sans_passage,
@@ -2400,7 +2430,7 @@ def impresso_similaires(
        de 1942, du FLN…). Ex. term='Hakeim', variantes='Hacheim,Hakim'.
        - par_passage (défaut True) : articles longs (≥ 500 mots : pages,
          sommaires, chroniques) réévalués sur leurs passages autour des mots
-         (articles_longs_max, défaut 50) ; score = meilleur cosinus entre
+         (TOUS, jusqu'à articles_longs_max = 200) ; score = meilleur cosinus entre
          l'article et son passage. Leur lecture compte dans le quota.
        - sans_embedding : articles qui contiennent les mots mais qui n'ont pas
          d'embedding chez Impresso — souvent des dépêches courtes et
@@ -2478,7 +2508,7 @@ def impresso_similaires(
         offset=0,
     )
     # v1.0.02 : cache du résultat + recherche en arrière-plan bornée à BUDGET_S.
-    cle = _cle(f"similaires-v1.0.12-{par_passage}-{articles_longs_max}" if mots else "similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
+    cle = _cle(f"similaires-v1.0.14-{par_passage}-{articles_longs_max}" if mots else "similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
                json.dumps(_liste(langue)), json.dumps(_liste(pays)), str(demandes),
                json.dumps(_variantes(term, variantes)), str(tous_les_mots))
     resultat = _calcul_lire(cle)
@@ -2486,7 +2516,7 @@ def impresso_similaires(
     if resultat is None:
         calcul = (lambda: _classement_hybride(  # noqa: E731
             emb, mots, filtres_mots, _variantes(term, variantes), par_passage,
-            PASSAGE_SEUIL_MOTS, max(1, min(articles_longs_max, 100)))) if mots else None
+            PASSAGE_SEUIL_MOTS, max(1, min(articles_longs_max, HYBRIDE_MAX)))) if mots else None
         f, lance = _recherche_semantique(cle, appel, calcul=calcul)
         try:
             resultat = f.result(timeout=max(1.0, BUDGET_S - (time.time() - t0)))
