@@ -2,6 +2,33 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.0 — 2026-11-07
+
+Version publique. Elle regroupe les versions de développement 1.0.01 à 1.0.19 (détail ci-dessous) et les finitions de la 1.1.0. Thème : **traitement des textes et embeddings**.
+
+### Nouveautés
+- **Nouvel outil `impresso_depeches`** (12 outils) : propagation des dépêches d'un journal à l'autre, d'après la réutilisation de texte détectée par Impresso — taille des groupes, recouvrement, délais, agences et communiqués officiels cités, reprises par date, journaux parus en premier. Sans quota.
+- **`impresso_similaires`, mode hybride** (`term`, `variantes`) : tous les articles qui contiennent les mots (jusqu'à 1000) classés par le serveur au cosinus réel ; **classement par passage** des articles longs (`par_passage`) ; liste `sans_embedding` des articles absents de l'index sémantique ; tri par pertinence et paramètre `candidats` en mode sens seul.
+- **`impresso_passages`** : jusqu'à 500 articles, `offset`, **sortie compacte**, export unique et complet ; **regroupement des dépêches reprises** ; position (`debut`, `fin`) de chaque passage.
+- **`impresso_facet`** : facette **`agence`** (agences de presse) avec `par_journal` (journaux qui citent chaque agence) ; filtre `entity_id` ; **pays et langues** de chaque titre pour la facette `newspaper`.
+- **`impresso_entites`** : dates de naissance et de décès, mentions antérieures à la naissance écartées, répartition par **décennie**, **vérification des homonymes** (`verifier_formes`), comptage de l'index des entités comparé aux articles accessibles.
+- **`impresso_journaux`** : `couverture` signale l'écart entre la période annoncée et les dates numérisées.
+- **Jeu de test de référence** `tests/bir_hakeim.py` (recherche sémantique, prisonniers de Bir Hakeim, juin–juillet 1942).
+
+### Corrections
+- Erreurs HTTP 422 sous Python 3.10 à 3.12 (bug d'`impresso-py`, contourné).
+- Recherche sémantique : rend la main avant la coupure de 60 s (arrière-plan et cache) ; délai de 180 s sans réessai inutile.
+- Blocage possible du serveur (verrous) dans les téléchargements et la recherche sémantique.
+- `par_journal` (agences) : filtre `nag` de l'API, qu'`impresso-py` n'expose pas.
+
+### Dans les finitions de la 1.1.0
+- `impresso_facet(facet="agence", par_journal=True)` : les journaux de chaque agence sont obtenus avec le filtre `nag` (le filtre `entity_id` renvoyait 0) ;
+- pays et langues des titres dans la facette `newspaper` (pays déduits des facettes par pays, en cache 7 jours) ;
+- `impresso_journaux` : champ `couverture` ;
+- guide intégré, README et documentation mis à jour.
+
+*Détail des versions de développement 1.0.01 à 1.0.19 :*
+
 ## 1.0.19 — 2026-11-07 (développement)
 
 - **`impresso_entites`, vérification des homonymes** (test réel 1939–1945) : les grades composés ne sont plus pris pour des prénoms (« colonel commandant de corps Guisan » donnait le prénom « corps » ; ajout de corps, armée, chef de l'armée, brigade, division…) ; une initiale ne compte que si elle s'écrit en majuscule suivie d'un point (« L. Guisan ») — une lettre isolée sans point (« e général », OCR de « le ») est ignorée.
@@ -136,6 +163,33 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.1.0 — 2026-11-07
+
+Public release. It brings together development versions 1.0.01 to 1.0.19 (details below) and the 1.1.0 finishing touches. Theme: **text processing and embeddings**.
+
+### New
+- **New tool `impresso_depeches`** (12 tools): how dispatches spread from one newspaper to another, from the text reuse detected by Impresso — group size, overlap, delays, agencies and official communiqués cited, reprints by date, newspapers that published first. No quota.
+- **`impresso_similaires`, hybrid mode** (`term`, `variantes`): all articles containing the words (up to 1,000) ranked by the server by true cosine similarity; **passage-level ranking** of long articles (`par_passage`); `sans_embedding` list of articles missing from the semantic index; relevance sorting and `candidats` parameter in meaning-only mode.
+- **`impresso_passages`**: up to 500 articles, `offset`, **compact output**, single complete export; **grouping of reprinted dispatches**; position (`debut`, `fin`) of each passage.
+- **`impresso_facet`**: **`agence`** (news agency) facet with `par_journal` (newspapers citing each agency); `entity_id` filter; **country and languages** of each title for the `newspaper` facet.
+- **`impresso_entites`**: birth and death dates, mentions before birth left out, distribution by **decade**, **namesake check** (`verifier_formes`), entity index count compared with reachable articles.
+- **`impresso_journaux`**: `couverture` flags the gap between the announced period and the digitised dates.
+- **Reference test set** `tests/bir_hakeim.py` (semantic search, Bir Hakeim prisoners, June–July 1942).
+
+### Fixes
+- HTTP 422 errors on Python 3.10 to 3.12 (`impresso-py` bug, worked around).
+- Semantic search: returns before the 60 s cut-off (background and cache); 180 s timeout without useless retries.
+- Possible server deadlock (locks) in downloads and semantic search.
+- `par_journal` (agencies): uses the API's `nag` filter, which `impresso-py` does not expose.
+
+### In the 1.1.0 finishing touches
+- `impresso_facet(facet="agence", par_journal=True)`: each agency's newspapers are obtained with the `nag` filter (the `entity_id` filter returned 0);
+- country and languages of titles in the `newspaper` facet (countries derived from per-country facets, cached 7 days);
+- `impresso_journaux`: `couverture` field;
+- built-in guide, README and documentation updated.
+
+*Details of development versions 1.0.01 to 1.0.19:*
 
 ## 1.0.19 — 2026-11-07 (development)
 

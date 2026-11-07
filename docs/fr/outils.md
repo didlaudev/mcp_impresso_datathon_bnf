@@ -34,7 +34,7 @@ On n'appelle pas les outils soi-même : on formule une demande, et l'assistant c
 
 ### `impresso_facet` — mesurer avant de lire
 
-Répartition des résultats d'une recherche, **sans télécharger les articles**. `facet` : `newspaper` (défaut), `year`, `month`, `language`, `country`, `person`, `location`, `agence`… Mêmes filtres que la recherche, plus `entity_id` (ne compter que les articles qui citent une entité). C'est toujours la première étape.
+Répartition des résultats d'une recherche, **sans télécharger les articles**. Avec `facet="newspaper"`, chaque titre indique son pays et ses langues. `facet` : `newspaper` (défaut), `year`, `month`, `language`, `country`, `person`, `location`, `agence`… Mêmes filtres que la recherche, plus `entity_id` (ne compter que les articles qui citent une entité). C'est toujours la première étape.
 
 - `facet="agence"` : agences de presse reconnues dans les articles (Havas, Reuters, ATS, DNB, Stefani, AFP…). Chiffres minimaux : une signature mal lue par l'OCR n'est pas comptée.
 - `par_journal=True` (avec `agence`) : pour les 10 premières agences, les journaux qui les citent — qui reprend quelle agence.
@@ -83,7 +83,7 @@ Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_ca
 
 ### `impresso_journaux` et `impresso_entites`
 
-- `impresso_journaux` : titres disponibles (identifiant, langues, période) ; `term` filtre sur le nom.
+- `impresso_journaux` : titres disponibles (identifiant, langues, période) ; `term` filtre sur le nom. `couverture` signale l'écart entre la période de publication annoncée et les dates numérisées (ex. *Gazette du Valais* : publiée jusqu'en 1922, numérisée jusqu'en 1896).
 - `impresso_entites` : personnes et lieux de tout le corpus, par nom (`term`), `wikidata_id` ou `entity_id` ; `wikidata=True` ajoute dates et description Wikidata ; `repartition` (`year`, `decade`, `month`, `newspaper`, `language`) et `exemples` pour la première entité trouvée.
   - Personnes : dates de naissance et de décès ajoutées ; mentions antérieures à la naissance écartées (`depuis_naissance`).
   - `verifier_formes=True` (avec `exemples`, lecture des articles) : formes lues dans chaque article (« René Guisan », « général Guisan ») et verdict — `confirme`, `autre_prenom` (homonyme probable, initiale différente comprise), `initiale_compatible`, `nom_avec_titre`, `nom_seul`, `non_trouve` — avec l'âge de la personne à la date (avant la naissance = homonyme certain, enfant, mention posthume). Seules les formes qui contiennent le nom sont lues ; les prénoms sont cherchés avant le nom.

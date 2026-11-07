@@ -8,10 +8,11 @@ It builds on the official [`impresso-py`](https://github.com/impresso/impresso-p
 
 ## What the server does
 
-- **Search and measure**: full-text search with multiple spellings (OCR errors, accents, transliterations), counts by newspaper, year, month or language, **without using any quota**.
-- **Read only what matters**: extracts just the relevant passages from a set of articles, recovers the layout of unsegmented BnF pages and links to Gallica.
-- **Use named entities**: people, places and organisations linked to Wikidata, mention distribution, checks on namesakes and dates.
-- **Semantic search** and **entity recognition** on free text.
+- **Search and measure**: full-text search with multiple spellings (OCR errors, accents, transliterations), counts by newspaper (with country and languages), year, month, language or news agency, **without using any quota**.
+- **Read only what matters**: extracts just the relevant passages from a set of articles (up to 500, compact output), recovers the layout of unsegmented BnF pages, links to Gallica, and **groups dispatches reprinted** by several newspapers.
+- **Follow how dispatches spread**: the same text reprinted from one newspaper to another, delays, agencies and official communiqués cited.
+- **Use named entities**: people, places and organisations linked to Wikidata, mention distribution by year or decade, checks on namesakes (forms read, age at the date) and dates.
+- **Semantic search**: by meaning only, or **hybrid** (articles containing a word, ranked by meaning, long articles assessed on their passages); **entity recognition** on free text.
 - **Guided prompts** (topic search, person, press review) and **resources** (guide, quota, cache, exports).
 - **Impresso account stored once** in the system vault: the token (8 h) renews itself, and the monthly quota is estimated.
 - **Local cache**: an article already read does not count against the quota again.
@@ -84,8 +85,9 @@ This server is an **experimental project**. It has not undergone a complete test
 
 - programming errors (bugs) not yet identified;
 - failed or refused calls to the Impresso API: service unavailability, HTTP errors, authentication refusals, rate limiting;
-- excessive response times, which may cause the MCP client to abort the request (time-out), especially for semantic search without a date filter;
-- incomplete or approximate results: semantic search relies on an approximate index, and articles with insufficient OCR quality are not included in it;
+- long response times: semantic search can take from a few seconds to three minutes on Impresso's side; the server then returns an "incomplet" (incomplete) answer and finishes in the background, and the same call must be made again;
+- incomplete or approximate results: semantic search relies on an approximate index, and articles with insufficient OCR quality or too short a text are not included in it (hybrid mode lists them separately); the namesake check and source detection rely on heuristics;
+- a gap between the number of articles reported for an entity and the number search can reach (Impresso's entity index);
 - a gap between the estimated quota and actual consumption: the API does not report the quota, and the server estimates it from its own reads only;
 - large responses that may exceed the capacity of the client or the model.
 

@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.19 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.0 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.19 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.0 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -1661,6 +1661,17 @@ def impresso_facet(
         valeurs.sort(key=_cle_valeur)
     else:
         valeurs.sort(key=lambda v: (v["nombre"] or 0), reverse=True)
+    if facet == "newspaper" and valeurs:  # v1.1.0 : pays et langues de chaque titre
+        try:
+            pays = _pays_journaux()
+            langues = {j.get("id"): j.get("langues") for j in _journaux_complets().get("journaux", [])}
+            for v in valeurs:
+                if pays.get(v["valeur"]):
+                    v["pays"] = pays[v["valeur"]]
+                if langues.get(v["valeur"]):
+                    v["langues"] = langues[v["valeur"]]
+        except Exception:
+            pass
     sortie = {
         "facet": facet,
         "nombre_de_valeurs": raw.get("pagination", {}).get("total"),
@@ -1675,11 +1686,12 @@ def impresso_facet(
         if par_journal and valeurs:
             t0 = time.time()
 
-            def journaux_de(eid):
-                r = _appel(lambda c: c.search.facet(facet="newspaper", order_by="count", limit=15,
-                                                    **{**filtres, "entity_id": eid}))
+            def journaux_de(nag):
+                # v1.1.0 : les agences ne se filtrent pas par entity_id (0 résultat) mais par
+                # le filtre « nag » de l'API, que impresso-py n'expose pas : on l'ajoute.
+                raw = _appel(lambda c: _facette_avec_agence(c, "newspaper", nag, 15, filtres))
                 return [{"journal": v["libelle"] or v["valeur"], "journal_id": v["valeur"], "nombre": v["nombre"]}
-                        for v in sorted(_valeurs_facet(r.raw), key=lambda v: -(v["nombre"] or 0))]
+                        for v in sorted(_valeurs_facet(raw), key=lambda v: -(v["nombre"] or 0))]
             futures = {v["valeur"]: _pool.submit(contextvars.copy_context().run, journaux_de, v["valeur"])
                        for v in valeurs[:10] if v.get("valeur")}
             wait(list(futures.values()), timeout=max(1.0, BUDGET_S - (time.time() - t0)))
@@ -1695,6 +1707,50 @@ def impresso_facet(
             if manquants:
                 sortie["incomplet"] = f"journaux non obtenus pour {manquants} agence(s) : relancer l'appel"
     return sortie
+
+
+def _pays_journaux() -> dict[str, str]:
+    """Pays de chaque titre (identifiant -> code pays), d'après les facettes
+    `country` puis `newspaper` par pays. Mis en cache 7 jours (v1.1.0)."""
+    cle = _cle("pays_journaux")
+    memo = _calcul_lire(cle)
+    if memo and memo.get("le", "") >= (dt.datetime.now() - dt.timedelta(days=7)).isoformat():
+        return memo["pays"]
+    r = _appel(lambda c: c.search.facet(facet="country", order_by="count", limit=50))
+    pays: dict[str, str] = {}
+    for v in _valeurs_facet(r.raw):
+        code = v.get("valeur")
+        if not code:
+            continue
+        rj = _appel(lambda c, code=code: c.search.facet(facet="newspaper", order_by="count", limit=500,
+                                                         country=code))
+        for j in _valeurs_facet(rj.raw):
+            if j.get("valeur"):
+                pays.setdefault(j["valeur"], str(code).upper())
+    _calcul_ecrire(cle, {"le": _maintenant(), "pays": pays})
+    return pays
+
+
+def _facette_avec_agence(c, facet: str, nag: str, limite: int, filtres: dict) -> dict:
+    """Facette `facet` restreinte aux articles qui citent l'agence `nag`
+    (ex. '4-55-Reuters'). Construit les filtres comme impresso-py, en y
+    ajoutant le filtre de type « nag » (TYPE_NAG du protocole de l'API)."""
+    import impresso.resources.search as RS
+    f = c.search._build_filters(
+        string=filtres.get("term"), entity_id=filtres.get("entity_id"),
+        media_source_id=filtres.get("newspaper_id"), date_range=filtres.get("date_range"),
+        language=filtres.get("language"), country=filtres.get("country"),
+    ) or []
+    f += RS.and_or_filter(nag, "nag")
+    resultat = RS.get_search_facet.sync(
+        client=c.search._api_client,
+        id=RS.get_enum_from_literal(facet, RS.GetSearchFacetId),
+        filters=RS.filters_as_protobuf(f),
+        limit=limite,
+        order_by=RS.get_enum_from_literal("count", RS.GetSearchFacetOrderBy),
+    )
+    RS.raise_for_error(resultat)
+    return resultat.to_dict()
 
 
 def _valeurs_facet(raw: dict) -> list[dict]:
@@ -2966,14 +3022,39 @@ def impresso_journaux(
                       "offset": offset, "taille_page": len(brut.get("data", []))}
     journaux = []
     for m in brut.get("data", []):
-        journaux.append({
+        j = {
             "id": m.get("id"),
             "nom": m.get("name"),
             "langues": m.get("languageCodes"),
             "periode": m.get("publishedPeriodYears"),
             "dates_disponibles": m.get("availableDatesRange"),
-        })
+        }
+        c = _couverture(j["periode"], j["dates_disponibles"])
+        if c:
+            j["couverture"] = c
+        journaux.append(j)
     return {**pagination, "journaux": journaux}
+
+
+def _couverture(periode, disponibles) -> str | None:
+    """v1.1.0 — Écart entre la période de publication annoncée et les dates
+    réellement numérisées (ex. Gazette du Valais : publiée 1855–1922,
+    numérisée jusqu'en 1896)."""
+    try:
+        p0, p1 = int(periode[0]), int(periode[1])
+        d0, d1 = int(str(disponibles[0])[:4]), int(str(disponibles[1])[:4])
+    except (TypeError, ValueError, IndexError):
+        return None
+    manques = []
+    if d0 > p0 + 1:
+        manques.append(f"numérisé seulement à partir de {d0} (publié depuis {p0})")
+    if d1 < p1 - 1:
+        manques.append(f"numérisé seulement jusqu'en {d1} (publié jusqu'en {p1})")
+    if manques:
+        return "partielle : " + " ; ".join(manques)
+    if d0 < p0 - 1 or d1 > p1 + 1:
+        return f"dates numérisées {d0}–{d1}, au-delà de la période annoncée {p0}–{p1}"
+    return None
 
 
 def _media_sources_http(term, order_by, limite, offset) -> dict:
@@ -3368,20 +3449,26 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
 ## Le quota (compte Impresso)
 - 200 000 documents distincts par fenêtre de 30 jours. Seule la LECTURE DU TEXTE compte
   (impresso_article, impresso_passages, impresso_entites_articles, impresso_ner sur un id,
-  impresso_similaires sur un id). Recherches, facettes, entités du corpus : gratuites.
+  impresso_similaires sur un id ou en mode hybride avec par_passage, impresso_entites avec
+  verifier_formes). Recherches, facettes, entités du corpus, dépêches : gratuites.
 - Une relecture ne compte pas ; les articles en cache sont servis sans appel à l'API.
 - État : ressource `impresso://quota` ; articles déjà lus : `impresso://cache`.
 
 ## Méthode recommandée
-1. **Mesurer d'abord, sans quota** : `impresso_facet` (par journal, année, mois, langue).
+1. **Mesurer d'abord, sans quota** : `impresso_facet` (par journal — avec pays et langues —,
+   année, mois, langue, agence de presse).
 2. **Graphies** : toujours passer les variantes (`variantes=[...]`) — OCR, translittérations
    (Hakeim / Hacheim / Hakheim), accents (Koenig / Kœnig).
 3. **Lire l'utile** : `impresso_passages` (extraits autour du terme, en lot) plutôt que
    `impresso_article` (texte entier, parfois une page de 40 000 caractères).
 4. **Personnes, lieux** : `impresso_entites_articles` (entités des articles, Wikidata),
-   `impresso_entites` (entité dans tout le corpus, répartition), `impresso_ner` (texte libre).
+   `impresso_entites` (entité dans tout le corpus, répartition par année ou décennie,
+   verifier_formes=True pour repérer les homonymes), `impresso_ner` (texte libre).
 5. **Par le sens** : `impresso_similaires` (articles proches d'un passage, même sans les mots).
-   Mode hybride : `term` + `variantes` + `texte` = articles qui contiennent le mot, classés par le sens.
+   Pour un événement daté, préférer le MODE HYBRIDE : `term` + `variantes` + `texte` = TOUS
+   les articles qui contiennent le mot, classés au cosinus réel (articles longs évalués sur
+   leurs passages). Lire aussi la liste `sans_embedding` : dépêches courtes souvent essentielles.
+   Si la réponse est « incomplet », relancer le même appel 20 à 30 s plus tard.
 6. **Dépêches reprises** : `impresso_depeches` (même texte dans plusieurs journaux : qui,
    quand, avec quel délai, quelle agence). Sans quota.
 7. **Citer** : chaque passage donne le lien Impresso et l'image du fac-similé (IIIF).
@@ -3403,7 +3490,13 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
 - Texte absent (« non fourni ») : droits du plan insuffisants ou quota atteint —
   le message le précise ; le fac-similé reste consultable via le lien.
 - Presse sous censure (Vichy, Occupation) ou neutre (Suisse) : comparer les sources,
-  repérer les agences (Havas, OFI, DNB, Reuters, Stefani, United Press).
+  repérer les agences (Havas, OFI, DNB, Reuters, Stefani, United Press) et les communiqués
+  officiels (`impresso_depeches` les signale dans `sources_citees`).
+- Recherche sémantique : les articles mal OCRisés ou trop courts n'ont pas d'embedding et
+  n'y remontent jamais seuls ; une requête filtrée renvoie toujours des résultats, même non
+  pertinents : lire avant de conclure.
+- Entités : l'index des entités annonce parfois plus d'articles que la recherche n'en atteint
+  (bloc `comptage`) ; une personne peut avoir des homonymes (même nom, autre prénom).
 """
 
 

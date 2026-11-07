@@ -34,7 +34,7 @@ You do not call the tools yourself: you phrase a request and the assistant picks
 
 ### `impresso_facet` — measure before reading
 
-Distribution of a search's results, **without downloading the articles**. `facet`: `newspaper` (default), `year`, `month`, `language`, `country`, `person`, `location`, `agence` (news agency)… Same filters as the search, plus `entity_id` (only count articles citing an entity). Always the first step.
+Distribution of a search's results, **without downloading the articles**. With `facet="newspaper"`, each title gives its country and languages. `facet`: `newspaper` (default), `year`, `month`, `language`, `country`, `person`, `location`, `agence` (news agency)… Same filters as the search, plus `entity_id` (only count articles citing an entity). Always the first step.
 
 - `facet="agence"`: news agencies recognised in the articles (Havas, Reuters, ATS, DNB, Stefani, AFP…). Minimum figures: a signature misread by the OCR is not counted.
 - `par_journal=True` (with `agence`): for the top 10 agencies, the newspapers citing them — who reprints which agency.
@@ -83,7 +83,7 @@ Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caractere
 
 ### `impresso_journaux` and `impresso_entites`
 
-- `impresso_journaux` (newspapers): available titles (identifier, languages, period); `term` filters on the name.
+- `impresso_journaux` (newspapers): available titles (identifier, languages, period); `term` filters on the name. `couverture` (coverage) flags the gap between the announced publication period and the digitised dates (e.g. *Gazette du Valais*: published until 1922, digitised until 1896).
 - `impresso_entites` (entities): people and places across the corpus, by name (`term`), `wikidata_id` or `entity_id`; `wikidata=True` adds Wikidata dates and description; `repartition` (`year`, `decade`, `month`, `newspaper`, `language`) and `exemples` (examples) for the first entity found.
   - People: birth and death dates added; mentions before birth left out (`depuis_naissance`).
   - `verifier_formes=True` (with `exemples`, reads the articles): forms read in each article ("René Guisan", "général Guisan") and a verdict — `confirme` (confirmed), `autre_prenom` (other first name: likely namesake), `nom_avec_titre` (surname with title), `initiale_compatible` (matching initial), `nom_seul` (surname only), `non_trouve` (not found) — with the person's age at the date (before birth = certain namesake, child, posthumous mention). Only forms containing the surname are read; first names are looked for before the surname; a different initial counts as another first name.

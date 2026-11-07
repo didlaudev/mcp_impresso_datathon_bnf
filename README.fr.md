@@ -8,10 +8,11 @@ Il s'appuie sur la bibliothèque officielle [`impresso-py`](https://github.com/i
 
 ## Ce que permet le serveur
 
-- **Chercher et mesurer** : recherche plein texte avec graphies multiples (OCR, accents, translittérations), comptages par journal, année, mois ou langue, **sans consommer de quota**.
-- **Lire l'essentiel** : extraction des seuls passages utiles d'une série d'articles, avec mise en page retrouvée pour les pages BnF non découpées et liens vers Gallica.
-- **Exploiter les entités nommées** : personnes, lieux et organisations reliés à Wikidata, répartition des mentions, contrôle des homonymes et des dates.
-- **Recherche sémantique** et **reconnaissance d'entités** sur un texte libre.
+- **Chercher et mesurer** : recherche plein texte avec graphies multiples (OCR, accents, translittérations), comptages par journal (avec pays et langues), année, mois, langue ou agence de presse, **sans consommer de quota**.
+- **Lire l'essentiel** : extraction des seuls passages utiles d'une série d'articles (jusqu'à 500, sortie compacte), avec mise en page retrouvée pour les pages BnF non découpées, liens vers Gallica, et **regroupement des dépêches reprises** par plusieurs journaux.
+- **Suivre la propagation des dépêches** : même texte repris d'un journal à l'autre, délais, agences et communiqués officiels cités.
+- **Exploiter les entités nommées** : personnes, lieux et organisations reliés à Wikidata, répartition des mentions par année ou décennie, contrôle des homonymes (formes lues, âge à la date) et des dates.
+- **Recherche sémantique** : par le sens seul, ou **hybride** (articles qui contiennent un mot, classés par le sens, articles longs évalués sur leurs passages) ; **reconnaissance d'entités** sur un texte libre.
 - **Prompts guidés** (recherche, personne, revue de presse) et **ressources** (guide, quota, cache, exports).
 - **Compte Impresso enregistré une fois** dans le coffre du système : le jeton (8 h) se renouvelle seul ; le quota mensuel est estimé.
 - **Cache local** : un article déjà lu ne repasse pas sur le quota.
@@ -80,8 +81,9 @@ Le présent serveur est un **projet expérimental**. Il n'a pas fait l'objet d'u
 
 - des erreurs de programmation (bugs) non encore identifiées ;
 - des échecs ou des refus d'appel à l'API Impresso : indisponibilité du service, erreurs HTTP, refus d'authentification, limitation du nombre de requêtes ;
-- des délais de réponse excessifs, susceptibles de provoquer l'interruption de la requête par le client MCP (*time-out*), en particulier pour la recherche sémantique sans filtre de dates ;
-- des résultats incomplets ou approximatifs : la recherche sémantique repose sur un index approché, et les articles dont la qualité d'OCR est insuffisante n'y figurent pas ;
+- des délais de réponse importants : la recherche sémantique peut prendre de quelques secondes à trois minutes chez Impresso ; le serveur rend alors la main avec une réponse « incomplet » et termine en arrière-plan, et il faut relancer le même appel ;
+- des résultats incomplets ou approximatifs : la recherche sémantique repose sur un index approché, et les articles dont la qualité d'OCR est insuffisante ou le texte trop court n'y figurent pas (le mode hybride les liste à part) ; la vérification des homonymes et la détection des sources reposent sur des heuristiques ;
+- un écart entre le nombre d'articles annoncé pour une entité et celui que la recherche atteint (index des entités d'Impresso) ;
 - un écart entre le quota estimé et la consommation réelle : l'API ne communique pas ce quota, et le serveur l'estime à partir de ses seules lectures ;
 - des réponses volumineuses, susceptibles de dépasser les capacités du client ou du modèle.
 
