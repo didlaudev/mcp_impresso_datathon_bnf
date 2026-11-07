@@ -46,7 +46,10 @@ Recherche (ou liste d'`ids`) puis, pour chaque article, **seulement les passages
 - `contexte` : caractères gardés autour de la mention (défaut 350) ; `max_passages` par article (défaut 3) ; `limite` : 1 à 100 articles (défaut 50) ;
 - `surligner` : termes à repérer s'ils diffèrent de la recherche ; accents, casse et tirets tolérés ;
 - `mise_en_page` (défaut activé) : pour les pages BnF non découpées, retrouve le vrai titre, l'intertitre et la rubrique d'après la taille des caractères, et donne un lien vers l'image du bloc (IIIF) et vers la page sur Gallica ;
-- `entites=True` : ajoute les entités présentes dans chaque passage.
+- `entites=True` : ajoute les entités présentes dans chaque passage ;
+- `regrouper_depeches` (défaut activé) : quand une même dépêche (réutilisation de texte détectée par Impresso) se trouve dans plusieurs articles, seule la première occurrence par date garde son texte ; les autres passages deviennent une référence (`meme_depeche_que`, `groupe_id`). Le récapitulatif est dans `depeches_reprises` ; le détail d'un groupe s'obtient avec `impresso_depeches(groupe_id=…)`. L'export JSON/CSV garde tous les textes.
+
+Chaque passage indique sa position dans le texte de l'article (`debut`, `fin`).
 
 Les numéros BnF (`lematin`, `jdpl`…) sont souvent des pages entières de plusieurs dizaines de milliers de caractères : cet outil évite de tout lire.
 

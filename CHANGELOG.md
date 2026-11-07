@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.10 — 2026-11-07 (développement)
+
+- **`impresso_passages` regroupe les dépêches reprises** (`regrouper_depeches`, activé par défaut) : les passages sont croisés avec la réutilisation de texte détectée par Impresso (groupes de 2 à 100 reprises contenant les termes, sur la période et les journaux des résultats). Quand une même dépêche se trouve dans plusieurs articles, seule la première occurrence par date garde son texte ; les autres passages deviennent `{meme_depeche_que, groupe_id}`. Récapitulatif dans `depeches_reprises` (groupe, nombre d'articles, journaux, dates, article qui porte le texte). L'export JSON/CSV garde tous les textes. Index des reprises mis en cache ; calcul borné dans le temps (sinon : « relancer le même appel »).
+- Chaque passage indique sa position dans le texte de l'article (`debut`, `fin`).
+
 ## 1.0.09 — 2026-11-07 (développement)
 
 - **`impresso_depeches`** : les mots coupés en fin de ligne par l'OCR (« com- muniqué », « for- ces armées italiennes ») sont recollés avant la détection des sources (le communiqué italien du 16/06/1942 n'était pas reconnu). La remarque de la synthèse précise qu'elle porte sur les reprises affichées.
@@ -77,6 +82,11 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.10 — 2026-11-07 (development)
+
+- **`impresso_passages` groups reprinted dispatches** (`regrouper_depeches`, on by default): passages are matched against the text reuse detected by Impresso (groups of 2 to 100 reprints containing the terms, over the period and newspapers of the results). When the same dispatch appears in several articles, only the first occurrence by date keeps its text; the other passages become `{meme_depeche_que, groupe_id}`. Summary in `depeches_reprises` (group, number of articles, newspapers, dates, article carrying the text). The JSON/CSV export keeps all texts. Reprint index cached; time-bounded (otherwise: "run the same call again").
+- Each passage gives its position in the article text (`debut`, `fin`).
 
 ## 1.0.09 — 2026-11-07 (development)
 

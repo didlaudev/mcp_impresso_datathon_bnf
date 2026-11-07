@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.09 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.10 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -54,6 +54,7 @@ import argparse
 import contextlib
 import contextvars
 import ipaddress
+import copy
 import csv
 import hmac
 import os
@@ -156,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.09 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.10 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -1157,6 +1158,7 @@ def _passages(texte: str, motif: re.Pattern, contexte: int, max_passages: int,
             p = {c: v for c, v in p.items() if v is not None}
         if mentions is not None:
             p["entites"] = _entites_fenetre(mentions, g, d)
+        p["debut"], p["fin"] = g, d  # v1.0.10 : position du passage dans le texte de l'article
         sortie.append(p)
     return len(positions), sortie
 
@@ -1565,6 +1567,103 @@ def _valeurs_facet(raw: dict) -> list[dict]:
             for b in buckets]
 
 
+# v1.0.10 — Regroupement des dépêches reprises dans impresso_passages.
+_ID_PASSAGE_TR = re.compile(r"^(?P<code>c\d+)-")
+TR_PAGE = 100
+TR_PAGES_MAX = 4
+
+
+def _reprises_connues(termes: list[str], debut: str | None, fin: str | None, journaux: list[str]) -> dict:
+    """Passages de réutilisation de texte (groupes de 2 à 100 reprises) qui
+    contiennent les termes, indexés par article : {article_id: [(groupe, début, fin)]}.
+    Mis en cache (clé : termes, dates, journaux)."""
+    cle = _cle("tr_index", json.dumps(sorted(termes)), str(debut), str(fin), json.dumps(sorted(journaux)))
+    memo = _calcul_lire(cle)
+    if memo is not None:
+        return memo
+    index: dict[str, list] = {}
+    for t in termes[:6]:
+        offset = 0
+        for _ in range(TR_PAGES_MAX):
+            r = _appel(lambda c, t=t, o=offset: c.text_reuse.passages.find(
+                term=t, cluster_size=(2, DEPECHES_TAILLE_MAX), date_range=_dates(debut, fin),
+                newspaper_id=_liste(journaux) if journaux else None, limit=TR_PAGE, offset=o))
+            data = r.raw.get("data", [])
+            for p in data:
+                m = _ID_PASSAGE_TR.match(p.get("id") or "")
+                aid, off = p.get("contentItemId"), p.get("offset") or {}
+                if m and aid and off.get("start") is not None:
+                    entree = ["tr-all-v1-24-" + m.group("code"), off.get("start"), off.get("end")]
+                    if entree not in index.setdefault(aid, []):
+                        index[aid].append(entree)
+            offset += len(data)
+            if not data or offset >= (r.total or 0):
+                break
+    _calcul_ecrire(cle, index)
+    return index
+
+
+def _regrouper_depeches(utiles: list[dict], index: dict) -> list[dict]:
+    """Marque les passages qui appartiennent à une dépêche reprise : la première
+    occurrence (par date) garde son texte, les suivantes deviennent une
+    référence. Renvoie le récapitulatif des dépêches présentes au moins 2 fois."""
+    premiers: dict[str, dict] = {}
+    for art in sorted(utiles, key=lambda a: (a.get("date") or "9999", a.get("id") or "")):
+        segments = index.get(art.get("id")) or []
+        if not segments:
+            continue
+        nouveaux = []
+        for p in art.get("passages", []):
+            d, f = p.get("debut"), p.get("fin")
+            if d is None or f is None or not p.get("passage"):
+                nouveaux.append(p)
+                continue
+            groupe = None
+            for g, a, b in segments:
+                recouvre = min(f, b or 0) - max(d, a or 0)
+                if recouvre > 0 and recouvre >= 0.3 * min(f - d, (b or 0) - (a or 0)):
+                    groupe = g
+                    break
+            if groupe is None:
+                nouveaux.append(p)
+                continue
+            info = premiers.get(groupe)
+            if info is None:
+                premiers[groupe] = {"groupe_id": groupe, "premier_article": art.get("id"),
+                                    "occurrences": [(art.get("date"), art.get("journal"), art.get("id"))]}
+                p["depeche"] = {"groupe_id": groupe, "premiere_occurrence": True}
+                nouveaux.append(p)
+            else:
+                if all(o[2] != art.get("id") for o in info["occurrences"]):
+                    info["occurrences"].append((art.get("date"), art.get("journal"), art.get("id")))
+                nouveaux.append({"debut": d, "fin": f, "meme_depeche_que": info["premier_article"],
+                                 "groupe_id": groupe})
+        art["passages"] = nouveaux
+    recap = []
+    for info in premiers.values():
+        occ = info["occurrences"]
+        if len(occ) < 2:
+            # une seule occurrence dans ces résultats : pas de regroupement à signaler
+            continue
+        dates = [o[0] for o in occ if o[0]]
+        recap.append({
+            "groupe_id": info["groupe_id"],
+            "articles": len(occ),
+            "journaux": list(dict.fromkeys(o[1] for o in occ if o[1])),
+            "premiere_date": min(dates) if dates else None,
+            "derniere_date": max(dates) if dates else None,
+            "texte_dans": info["premier_article"],
+        })
+    # Pour les dépêches vues une seule fois, retirer le marqueur (inutile)
+    seuls = {i["groupe_id"] for i in premiers.values() if len(i["occurrences"]) < 2}
+    for art in utiles:
+        for p in art.get("passages", []):
+            if (p.get("depeche") or {}).get("groupe_id") in seuls:
+                p.pop("depeche", None)
+    recap.sort(key=lambda r: (-r["articles"], r["premiere_date"] or ""))
+    return recap
+
+
 @protege
 def impresso_passages(
     term: str | None = None,
@@ -1585,6 +1684,7 @@ def impresso_passages(
     mise_en_page: bool = True,
     cache_seul: bool = False,
     entites: bool = False,
+    regrouper_depeches: bool = True,
 ) -> dict:
     """Recherche + lecture en un seul appel : renvoie, pour chaque article trouvé,
     seulement les passages où apparaît le terme (et non la page entière).
@@ -1611,6 +1711,11 @@ def impresso_passages(
     - entites : ajoute à chaque passage les personnes, lieux et organisations
       reconnus par Impresso à l'intérieur du passage (forme lue dans le texte,
       et identifiant Wikidata quand le rattachement est évident). Sans coût API.
+    - regrouper_depeches (défaut True) : quand une même dépêche (réutilisation de
+      texte détectée par Impresso) apparaît dans plusieurs articles, seule la
+      première occurrence (par date) garde son texte ; les suivantes deviennent
+      { meme_depeche_que, groupe_id }. Récapitulatif dans « depeches_reprises »
+      (détail par impresso_depeches(groupe_id=…)). Sans quota.
 
     L'outil rend la main après ~40 s : si l'API est lente, la réponse est
     marquée « incomplet » et les téléchargements continuent en arrière-plan ;
@@ -1657,6 +1762,28 @@ def impresso_passages(
     utiles = [r for r in resultats if r.get("mentions")]
     resultats += erreurs
 
+    # v1.0.10 : regroupement des dépêches reprises (réutilisation de texte).
+    # L'export garde tous les textes : copie prise avant le regroupement.
+    a_exporter = copy.deepcopy(resultats) if exporter else None
+    regroupement = None
+    if regrouper_depeches and len(utiles) >= 2:
+        dates = sorted(r["date"] for r in utiles if r.get("date"))
+        journaux = sorted({_ID_ARTICLE.match(r["id"]).group("journal") for r in utiles
+                           if r.get("id") and _ID_ARTICLE.match(r["id"])})
+        if dates:
+            f = _pool.submit(contextvars.copy_context().run, _reprises_connues,
+                             a_surligner, dates[0], dates[-1], journaux)
+            try:
+                index = f.result(timeout=max(3.0, 50.0 - (time.time() - t0)))
+                recap = _regrouper_depeches(utiles, index)
+                regroupement = {"depeches_reprises": recap,
+                                "passages_regroupes": sum(1 for r in utiles for p in r.get("passages", [])
+                                                          if p.get("meme_depeche_que"))}
+            except DelaiDepasse:
+                regroupement = {"depeches_reprises": "non calculé faute de temps : relancer le même appel (cache)"}
+            except Exception as e:
+                regroupement = {"depeches_reprises": f"non calculé ({type(e).__name__})"}
+
     sortie = {
         "termes_recherches": termes or None,
         "termes_surlignes": a_surligner,
@@ -1665,6 +1792,7 @@ def impresso_passages(
         "articles_avec_passages": len(utiles),
         "depuis_cache": depuis_cache,
         "duree_s": round(time.time() - t0, 1),
+        **(regroupement or {}),
         "articles": utiles,
     }
     if total is not None and total > len(liste_ids):
@@ -1689,7 +1817,7 @@ def impresso_passages(
     if erreurs:
         sortie["erreurs"] = erreurs
     if exporter:
-        sortie["export"] = _exporter("_".join(a_surligner[:3]), resultats)
+        sortie["export"] = _exporter("_".join(a_surligner[:3]), a_exporter)
     return sortie
 
 

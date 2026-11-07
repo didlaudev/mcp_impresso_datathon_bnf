@@ -46,7 +46,10 @@ A search (or a list of `ids`), then for each article **only the passages where t
 - `contexte`: characters kept around the mention (default 350); `max_passages` per article (default 3); `limite`: 1 to 100 articles (default 50);
 - `surligner` (highlight): terms to locate if they differ from the search; accents, case and hyphens are tolerated;
 - `mise_en_page` (layout, on by default): for unsegmented BnF pages, recovers the real headline, subheading and section from the font size, and links to the block image (IIIF) and to the page on Gallica;
-- `entites=True`: adds the entities present in each passage.
+- `entites=True`: adds the entities present in each passage;
+- `regrouper_depeches` (on by default): when the same dispatch (text reuse detected by Impresso) appears in several articles, only the first occurrence by date keeps its text; the other passages become a reference (`meme_depeche_que`, `groupe_id`). The summary is in `depeches_reprises`; one group in detail with `impresso_depeches(groupe_id=…)`. The JSON/CSV export keeps all texts.
+
+Each passage gives its position in the article text (`debut`, `fin`).
 
 BnF issues (`lematin`, `jdpl`…) are often whole pages of tens of thousands of characters: this tool avoids reading all of it.
 
