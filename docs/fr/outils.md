@@ -70,6 +70,7 @@ Articles proches par le sens d'un `texte`, d'un passage d'article (`id` + `surli
 
 - **Sens seul** : `candidats` (défaut 50, max 100) voisins demandés en un appel, triés par pertinence. Le score est relatif au meilleur résultat de la requête.
 - **Mode hybride** : avec `term` / `variantes`, tous les articles qui contiennent les mots (jusqu'à 1000) sont classés par le serveur selon le **cosinus réel** avec la requête (comparable d'une requête à l'autre). Les articles sans embedding (OCR faible, moins de 200 caractères) sont listés à part dans `sans_embedding` : ce sont souvent des dépêches courtes, à lire directement.
+- **Classement par passage** (`par_passage`, activé par défaut en mode hybride) : un article long (au moins 500 mots : page entière, sommaire, chronique) n'a qu'un vecteur pour tous ses sujets. Pour les 50 articles longs les mieux classés (`articles_longs_max`), les passages autour des mots sont encodés et le meilleur cosinus est gardé (`cosinus_article`, `cosinus_passage`, `meilleur_passage`). Leur lecture compte dans le quota, sauf s'ils sont en cache.
 - **Durée** : une recherche sémantique peut prendre jusqu'à 1 à 3 minutes chez Impresso. Après 40 s, l'outil répond `incomplet` ; la recherche continue et le même appel, relancé 20 à 30 s plus tard, sert le résultat depuis le cache.
 
 ### `impresso_article` — un article en entier

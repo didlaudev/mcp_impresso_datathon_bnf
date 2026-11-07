@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.11 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.12 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.11 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.12 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -795,7 +795,69 @@ def _cosinus(a: list[float], b: list[float]) -> float | None:
     return sum(x * y for x, y in zip(a, b)) / (na * nb) if na and nb else None
 
 
-def _classement_hybride(emb: str, mots, filtres: dict) -> dict:
+PASSAGE_SEUIL_MOTS = 500   # article « long » : au moins 500 mots (contentLength)
+PASSAGE_ARTICLES_MAX = 50  # articles longs ré-évalués par passage, au plus
+PASSAGE_CONTEXTE = 400     # caractères autour du mot pour le passage encodé
+PASSAGE_PAR_ARTICLE = 2    # passages encodés par article, au plus
+PASSAGE_DUREE_MAX = 150    # secondes au plus pour cette étape (arrière-plan)
+
+
+def _reclasser_par_passage(classes: list[dict], vq: list[float], a_surligner: list[str],
+                           seuil: int, nb_max: int) -> dict:
+    """v1.0.12 — Classement par passage des articles longs. Un article long n'a
+    qu'un vecteur pour tous ses sujets : celui qui traite du thème en un
+    paragraphe descend dans le classement. Pour les articles longs (qui ONT un
+    embedding chez Impresso), on encode les passages autour du mot cherché
+    (tools.embed_text, même espace gte-768) et l'on garde le meilleur cosinus :
+    score = max(cosinus de l'article, cosinus du meilleur passage)."""
+    from impresso.util.embeddings import embedding_to_vector
+    t0 = time.time()
+    longs = [d for d in classes if ((d.get("text") or {}).get("contentLength") or 0) >= seuil]
+    choisis = longs[:nb_max]
+    motif = _motif(a_surligner)
+    futures = {d["id"]: _telecharger(d["id"]) for d in choisis if d.get("id")}
+    wait(list(futures.values()), timeout=PASSAGE_DUREE_MAX)
+    lus, traites, sans_passage, erreurs = 0, 0, 0, 0
+    for d in choisis:
+        f = futures.get(d.get("id"))
+        if f is None or not f.done() or f.exception() is not None:
+            erreurs += 1
+            continue
+        brut, du_cache = f.result()
+        lus += 0 if du_cache else 1
+        texte = (brut.get("text") or {}).get("content") or ""
+        _, passages = _passages(texte, motif, PASSAGE_CONTEXTE, PASSAGE_PAR_ARTICLE)
+        if not passages:
+            sans_passage += 1
+            continue
+        meilleur, extrait = None, None
+        for ps in passages:
+            if time.time() - t0 > PASSAGE_DUREE_MAX:
+                break
+            try:
+                e, _ = _embedding_texte(ps["passage"].strip("…")[:EMB_MAX])
+                cos = _cosinus(vq, embedding_to_vector(e))
+            except Exception:
+                cos = None
+            if cos is not None and (meilleur is None or cos > meilleur):
+                meilleur, extrait = cos, ps["passage"]
+        if meilleur is None:
+            erreurs += 1
+            continue
+        traites += 1
+        d["cosinus_article"] = d["cosinus"]
+        d["cosinus_passage"] = round(meilleur, 4)
+        d["meilleur_passage"] = extrait[:400] + ("…" if len(extrait) > 400 else "")
+        d["cosinus"] = max(d["cosinus"], d["cosinus_passage"])
+    classes.sort(key=lambda d: -d["cosinus"])
+    return {"articles_longs": len(longs), "reevalues": traites, "sans_passage_trouve": sans_passage,
+            "non_traites": erreurs + max(0, len(longs) - len(choisis)),
+            "articles_lus": lus, "seuil_mots": seuil, "duree_s": round(time.time() - t0, 1)}
+
+
+def _classement_hybride(emb: str, mots, filtres: dict, a_surligner: list[str] | None = None,
+                        par_passage: bool = False, seuil: int = PASSAGE_SEUIL_MOTS,
+                        nb_max: int = PASSAGE_ARTICLES_MAX) -> dict:
     """v1.0.05 — Mode hybride exact : tous les articles qui contiennent les mots
     (recherche par mots-clés, avec leurs embeddings), classés par le serveur
     selon le vrai cosinus avec la requête. (Le couple term + embedding chez
@@ -827,8 +889,11 @@ def _classement_hybride(emb: str, mots, filtres: dict) -> dict:
         if not page or offset >= total:
             break
     classes.sort(key=lambda d: -d["cosinus"])
+    passage = _reclasser_par_passage(classes, vq, a_surligner or [], seuil, nb_max) \
+        if par_passage and a_surligner else None
     return {"data": classes, "total": total or 0, "sous_ensemble": total or 0,
-            "examines": len(vus), "sans_embedding": sans[:200], "nb_sans_embedding": len(sans)}
+            "examines": len(vus), "sans_embedding": sans[:200], "nb_sans_embedding": len(sans),
+            "par_passage": passage}
 
 
 def _sem_oublier(cle: str, f: Future) -> None:
@@ -2307,6 +2372,8 @@ def impresso_similaires(
     term: str | None = None,
     variantes: str | list[str] | None = None,
     tous_les_mots: bool = True,
+    par_passage: bool = True,
+    articles_longs_max: int = PASSAGE_ARTICLES_MAX,
 ) -> dict:
     """Recherche sémantique (embeddings Impresso) : articles PROCHES PAR LE SENS,
     même sans les mots exacts ni la même graphie (Hakeim / Hacheim / Harkeim).
@@ -2333,6 +2400,11 @@ def impresso_similaires(
     sans effet. Le score est le cosinus (comparable d'une requête à l'autre).
     Les articles qui contiennent les mots mais n'ont pas d'embedding (OCR
     faible, texte court) sont listés à part (sans_embedding).
+    par_passage (défaut True, mode hybride) : les articles LONGS (≥ 500 mots :
+    pages entières, sommaires, chroniques) qui traitent du sujet en un
+    paragraphe ont un vecteur dilué ; leurs passages autour des mots sont
+    encodés et le meilleur cosinus est gardé (au plus articles_longs_max = 50
+    articles, les mieux classés ; leur lecture compte dans le quota).
     Rappel : un article où le mot est déformé par l'OCR n'y figure pas :
     ajouter la graphie fautive aux variantes.
 
@@ -2405,13 +2477,15 @@ def impresso_similaires(
         offset=0,
     )
     # v1.0.02 : cache du résultat + recherche en arrière-plan bornée à BUDGET_S.
-    cle = _cle("similaires-v1.0.06" if mots else "similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
+    cle = _cle(f"similaires-v1.0.12-{par_passage}-{articles_longs_max}" if mots else "similaires", str(emb), str(date_debut), str(date_fin), json.dumps(_liste(journal_id)),
                json.dumps(_liste(langue)), json.dumps(_liste(pays)), str(demandes),
                json.dumps(_variantes(term, variantes)), str(tous_les_mots))
     resultat = _calcul_lire(cle)
     resultat_depuis_cache = resultat is not None
     if resultat is None:
-        calcul = (lambda: _classement_hybride(emb, mots, filtres_mots)) if mots else None  # noqa: E731
+        calcul = (lambda: _classement_hybride(  # noqa: E731
+            emb, mots, filtres_mots, _variantes(term, variantes), par_passage,
+            PASSAGE_SEUIL_MOTS, max(1, min(articles_longs_max, 100)))) if mots else None
         f, lance = _recherche_semantique(cle, appel, calcul=calcul)
         try:
             resultat = f.result(timeout=max(1.0, BUDGET_S - (time.time() - t0)))
@@ -2438,6 +2512,9 @@ def impresso_similaires(
             if d.get(k) is not None:
                 a["score"] = d[k]
                 break
+        for k in ("cosinus_article", "cosinus_passage", "meilleur_passage"):  # v1.0.12
+            if d.get(k) is not None:
+                a[k] = d[k]
         tous.append({k: v for k, v in a.items() if v is not None})
     # Sécurité : tri par score décroissant (stable : garde l'ordre de l'API à égalité).
     tous.sort(key=lambda a: -(a["score"] if isinstance(a.get("score"), (int, float)) else -1))
@@ -2470,6 +2547,16 @@ def impresso_similaires(
                                 "Impresso (OCR-QA < 0,6 ou moins de 200 caractères) : non classés "
                                 "par le sens, à lire directement"),
                 "ids": [d.get("id") for d in resultat.get("sans_embedding", [])][:50],
+            }
+        if resultat.get("par_passage"):
+            pp = resultat["par_passage"]
+            hybride["par_passage"] = {
+                **pp,
+                "explication": (f"articles d'au moins {pp.get('seuil_mots')} mots : passages autour des "
+                                "mots encodés (tools.embed_text) ; score = meilleur cosinus entre "
+                                "l'article entier et son meilleur passage (cosinus_article, "
+                                "cosinus_passage, meilleur_passage). articles_lus = lectures comptées "
+                                "dans le quota."),
             }
     else:
         hybride = {"mode": "sémantique seule",

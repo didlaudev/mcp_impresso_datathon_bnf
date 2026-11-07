@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.12 — 2026-11-07 (développement)
+
+- **`impresso_similaires`, classement par passage** (`par_passage`, activé par défaut en mode hybride) : pour les articles longs (au moins 500 mots) qui ont un embedding chez Impresso, les passages autour des mots cherchés (2 au plus, 400 caractères de contexte) sont encodés avec `tools.embed_text` ; le score devient le meilleur cosinus entre l'article entier et son meilleur passage. Au plus `articles_longs_max` articles (défaut 50, les mieux classés) ; leur lecture compte dans le quota (sauf cache). Rapport dans `par_passage` (articles longs, réévalués, lus). Corrige le cas des sommaires et chroniques qui traitent du sujet en un paragraphe (*Die Tat*, *Confédéré*, pages NZZ).
+- Les articles sans embedding chez Impresso ne sont pas encodés (décision du 07/11/2026, voir la note de concept sur l'OCR).
+
 ## 1.0.11 — 2026-11-07 (développement)
 
 - **`impresso_facet`** :
@@ -89,6 +94,11 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.12 — 2026-11-07 (development)
+
+- **`impresso_similaires`, passage-level ranking** (`par_passage`, on by default in hybrid mode): for long articles (at least 500 words) that have an embedding at Impresso, the passages around the searched words (up to 2, 400 characters of context) are embedded with `tools.embed_text`; the score becomes the best cosine between the whole article and its best passage. At most `articles_longs_max` articles (default 50, the best ranked); reading them counts against the quota (unless cached). Report in `par_passage` (long articles, re-ranked, read). Fixes news digests and columns that cover the topic in one paragraph (*Die Tat*, *Confédéré*, NZZ pages).
+- Articles with no embedding at Impresso are not embedded (decision of 7 Nov 2026, see the OCR concept note).
 
 ## 1.0.11 — 2026-11-07 (development)
 
