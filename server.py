@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.10 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.11 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.10 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.11 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -1510,7 +1510,7 @@ def impresso_search(
 def impresso_facet(
     facet: Literal[
         "newspaper", "year", "month", "language", "country", "type",
-        "person", "location", "organisation", "topic", "partner", "copyright",
+        "person", "location", "organisation", "agence", "topic", "partner", "copyright",
     ] = "newspaper",
     term: str | None = None,
     variantes: str | list[str] | None = None,
@@ -1520,24 +1520,37 @@ def impresso_facet(
     journal_id: str | list[str] | None = None,
     langue: str | list[str] | None = None,
     pays: str | list[str] | None = None,
+    entity_id: str | list[str] | None = None,
     order_by: Literal["count", "value"] = "count",
     limite: int = 20,
+    par_journal: bool = False,
 ) -> dict:
     """Répartition des résultats d'une recherche, sans télécharger les articles.
 
     Exemples : nombre d'articles par journal ('newspaper'), par année ('year'),
     par mois ('month'), par langue, ou personnes/lieux les plus cités.
+    'agence' : agences de presse reconnues dans les articles (Havas, Reuters,
+    ATS, DNB, Stefani, AFP…), d'après les entités d'Impresso ; avec
+    par_journal=True, ajoute pour chacune (10 premières) les journaux qui la
+    citent : qui reprend quelle agence.
+    entity_id : ne compter que les articles qui citent cette entité (id
+    d'impresso_entites ou valeur d'une facette 'agence', ex. '4-55-Havas').
     Mêmes filtres que impresso_search (dont `variantes`). Ne consomme pas de quota.
     """
-    res = _appel(lambda c: c.search.facet(
-        facet=facet,
+    nom_api = "nag" if facet == "agence" else facet  # v1.0.11
+    filtres = dict(
         term=_terme(term, tous_les_mots, variantes),
         date_range=_dates(date_debut, date_fin),
         newspaper_id=_liste(journal_id),
         language=_liste(langue),
         country=_liste(pays),
+        entity_id=_liste(entity_id),
+    )
+    res = _appel(lambda c: c.search.facet(
+        facet=nom_api,
         order_by=order_by,
         limit=max(1, min(limite, 200)),
+        **filtres,
     ))
     raw = res.raw
     valeurs = _valeurs_facet(raw)
@@ -1551,12 +1564,40 @@ def impresso_facet(
         valeurs.sort(key=_cle_valeur)
     else:
         valeurs.sort(key=lambda v: (v["nombre"] or 0), reverse=True)
-    return {
+    sortie = {
         "facet": facet,
         "nombre_de_valeurs": raw.get("pagination", {}).get("total"),
         "total_articles": sum(v["nombre"] or 0 for v in valeurs),
         "valeurs": valeurs,
     }
+    if facet == "agence":
+        sortie["remarque"] = ("articles où Impresso a reconnu l'agence comme entité ; une "
+                              "signature non reconnue (OCR, abréviation) n'est pas comptée : "
+                              "chiffres minimaux. Le total additionne les agences (un article "
+                              "peut en citer plusieurs).")
+        if par_journal and valeurs:
+            t0 = time.time()
+
+            def journaux_de(eid):
+                r = _appel(lambda c: c.search.facet(facet="newspaper", order_by="count", limit=15,
+                                                    **{**filtres, "entity_id": eid}))
+                return [{"journal": v["libelle"] or v["valeur"], "journal_id": v["valeur"], "nombre": v["nombre"]}
+                        for v in sorted(_valeurs_facet(r.raw), key=lambda v: -(v["nombre"] or 0))]
+            futures = {v["valeur"]: _pool.submit(contextvars.copy_context().run, journaux_de, v["valeur"])
+                       for v in valeurs[:10] if v.get("valeur")}
+            wait(list(futures.values()), timeout=max(1.0, BUDGET_S - (time.time() - t0)))
+            manquants = 0
+            for v in valeurs:
+                f = futures.get(v.get("valeur"))
+                if f is None:
+                    continue
+                if f.done() and f.exception() is None:
+                    v["journaux"] = f.result()
+                else:
+                    manquants += 1
+            if manquants:
+                sortie["incomplet"] = f"journaux non obtenus pour {manquants} agence(s) : relancer l'appel"
+    return sortie
 
 
 def _valeurs_facet(raw: dict) -> list[dict]:

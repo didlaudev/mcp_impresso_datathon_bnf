@@ -34,7 +34,10 @@ On n'appelle pas les outils soi-même : on formule une demande, et l'assistant c
 
 ### `impresso_facet` — mesurer avant de lire
 
-Répartition des résultats d'une recherche, **sans télécharger les articles**. `facet` : `newspaper` (défaut), `year`, `month`, `language`, `country`, `person`, `location`… Mêmes filtres que la recherche. C'est toujours la première étape.
+Répartition des résultats d'une recherche, **sans télécharger les articles**. `facet` : `newspaper` (défaut), `year`, `month`, `language`, `country`, `person`, `location`, `agence`… Mêmes filtres que la recherche, plus `entity_id` (ne compter que les articles qui citent une entité). C'est toujours la première étape.
+
+- `facet="agence"` : agences de presse reconnues dans les articles (Havas, Reuters, ATS, DNB, Stefani, AFP…). Chiffres minimaux : une signature mal lue par l'OCR n'est pas comptée.
+- `par_journal=True` (avec `agence`) : pour les 10 premières agences, les journaux qui les citent — qui reprend quelle agence.
 
 ### `impresso_search` — trouver des articles
 

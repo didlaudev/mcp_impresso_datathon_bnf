@@ -2,6 +2,13 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.11 — 2026-11-07 (développement)
+
+- **`impresso_facet`** :
+  - nouvelle facette **`agence`** (facette `nag` d'Impresso) : agences de presse reconnues dans les articles (Havas, Reuters, ATS, DNB, Stefani, AFP…), avec une remarque sur les chiffres minimaux ;
+  - **`par_journal=True`** (avec `agence`) : pour les 10 premières agences, les journaux qui les citent (une facette `newspaper` par agence, en parallèle, dans la limite de `MCP_BUDGET_S`) ;
+  - nouveau filtre **`entity_id`** pour toutes les facettes (ne compter que les articles qui citent une entité).
+
 ## 1.0.10 — 2026-11-07 (développement)
 
 - **`impresso_passages` regroupe les dépêches reprises** (`regrouper_depeches`, activé par défaut) : les passages sont croisés avec la réutilisation de texte détectée par Impresso (groupes de 2 à 100 reprises contenant les termes, sur la période et les journaux des résultats). Quand une même dépêche se trouve dans plusieurs articles, seule la première occurrence par date garde son texte ; les autres passages deviennent `{meme_depeche_que, groupe_id}`. Récapitulatif dans `depeches_reprises` (groupe, nombre d'articles, journaux, dates, article qui porte le texte). L'export JSON/CSV garde tous les textes. Index des reprises mis en cache ; calcul borné dans le temps (sinon : « relancer le même appel »).
@@ -82,6 +89,13 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.11 — 2026-11-07 (development)
+
+- **`impresso_facet`**:
+  - new **`agence`** facet (Impresso's `nag` facet): news agencies recognised in the articles (Havas, Reuters, ATS, DNB, Stefani, AFP…), with a note that figures are minimums;
+  - **`par_journal=True`** (with `agence`): for the top 10 agencies, the newspapers citing them (one `newspaper` facet per agency, in parallel, within `MCP_BUDGET_S`);
+  - new **`entity_id`** filter for all facets (only count articles citing an entity).
 
 ## 1.0.10 — 2026-11-07 (development)
 

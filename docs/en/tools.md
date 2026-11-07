@@ -34,7 +34,10 @@ You do not call the tools yourself: you phrase a request and the assistant picks
 
 ### `impresso_facet` — measure before reading
 
-Distribution of a search's results, **without downloading the articles**. `facet`: `newspaper` (default), `year`, `month`, `language`, `country`, `person`, `location`… Same filters as the search. Always the first step.
+Distribution of a search's results, **without downloading the articles**. `facet`: `newspaper` (default), `year`, `month`, `language`, `country`, `person`, `location`, `agence` (news agency)… Same filters as the search, plus `entity_id` (only count articles citing an entity). Always the first step.
+
+- `facet="agence"`: news agencies recognised in the articles (Havas, Reuters, ATS, DNB, Stefani, AFP…). Minimum figures: a signature misread by the OCR is not counted.
+- `par_journal=True` (with `agence`): for the top 10 agencies, the newspapers citing them — who reprints which agency.
 
 ### `impresso_search` — find articles
 
