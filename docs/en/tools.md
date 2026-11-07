@@ -46,7 +46,10 @@ Article metadata (title, newspaper, date, link). Extra filters: `titre` (word in
 ### `impresso_passages` — read what matters
 
 A search (or a list of `ids`), then for each article **only the passages where the term appears**:
-- `contexte`: characters kept around the mention (default 350); `max_passages` per article (default 3); `limite`: 1 to 100 articles (default 50);
+- `contexte`: characters kept around the mention (default 350, 200 in compact output); `max_passages` per article (default 3, 2 in compact output);
+- `limite`: 1 to **500** articles (default 50), search paginated automatically; beyond a hundred or so, the call often has to be run again ("incomplet") while downloads go on in the background; `offset`: starting rank, to read on (the response gives `suite.offset`);
+- `compact`: reduced output (date, newspaper, title, link, passage text; no image links, repeated titles or positions), automatic beyond 30 articles — about four times shorter;
+- `exporter=True`: **complete** JSON/CSV export, written once all articles are loaded;
 - `surligner` (highlight): terms to locate if they differ from the search; accents, case and hyphens are tolerated;
 - `mise_en_page` (layout, on by default): for unsegmented BnF pages, recovers the real headline, subheading and section from the font size, and links to the block image (IIIF) and to the page on Gallica;
 - `entites=True`: adds the entities present in each passage;

@@ -46,7 +46,10 @@ Métadonnées des articles (titre, journal, date, lien). Filtres en plus : `titr
 ### `impresso_passages` — lire l'essentiel
 
 Recherche (ou liste d'`ids`) puis, pour chaque article, **seulement les passages où apparaît le terme** :
-- `contexte` : caractères gardés autour de la mention (défaut 350) ; `max_passages` par article (défaut 3) ; `limite` : 1 à 100 articles (défaut 50) ;
+- `contexte` : caractères gardés autour de la mention (défaut 350, 200 en sortie compacte) ; `max_passages` par article (défaut 3, 2 en sortie compacte) ;
+- `limite` : 1 à **500** articles (défaut 50), recherche paginée automatiquement ; au-delà d'une centaine, il faut souvent relancer l'appel (« incomplet ») pendant que les téléchargements continuent en arrière-plan ; `offset` : rang de départ, pour lire la suite (la réponse donne `suite.offset`) ;
+- `compact` : sortie réduite (date, journal, titre, lien, texte des passages ; sans liens d'image, titres répétés ni positions), automatique au-delà de 30 articles — environ quatre fois plus courte ;
+- `exporter=True` : export JSON/CSV **complet**, écrit en une seule fois quand tous les articles sont chargés ;
 - `surligner` : termes à repérer s'ils diffèrent de la recherche ; accents, casse et tirets tolérés ;
 - `mise_en_page` (défaut activé) : pour les pages BnF non découpées, retrouve le vrai titre, l'intertitre et la rubrique d'après la taille des caractères, et donne un lien vers l'image du bloc (IIIF) et vers la page sur Gallica ;
 - `entites=True` : ajoute les entités présentes dans chaque passage ;

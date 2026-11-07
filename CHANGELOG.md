@@ -2,6 +2,14 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.16 — 2026-11-07 (développement)
+
+- **`impresso_passages`** :
+  - jusqu'à **500 articles** par appel (au lieu de 100), recherche paginée automatiquement par pages de 50 ; nouveau paramètre **`offset`** pour lire la suite (la réponse donne `suite.offset` et le nombre d'articles restants) ;
+  - **sortie compacte** (`compact`, automatique au-delà de 30 articles) : date, journal, titre une seule fois, lien et texte des passages, sans liens d'image, rubriques ni positions ; contexte de 200 caractères et 2 passages par article par défaut. Test : 27 % de la taille complète pour 200 articles ;
+  - **export unique et complet** : avec `exporter=True`, l'export n'est écrit que lorsque tous les articles sont chargés (sinon : « relancer le même appel »).
+- `impresso_entites_articles` accepte aussi jusqu'à 500 articles.
+
 ## 1.0.15 — 2026-11-07 (développement)
 
 - **`tests/bir_hakeim.py` : référence mise à jour** d'après le test de la v1.0.14 (184 articles longs réévalués) : huit articles, dont *L'Impartial* 15/06 (« La Journée des Alliés », rang 1) ; attentes fixées pour les articles longs dilués (*Die Tat* 15/06 et *Confédéré* 15/06 dans les 10 premiers, au lieu des rangs 284 et 226 sans passage). Avec `--sans-passage`, ces trois articles sont mesurés sans attente.
@@ -108,6 +116,14 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.16 — 2026-11-07 (development)
+
+- **`impresso_passages`**:
+  - up to **500 articles** per call (instead of 100), search paginated automatically in pages of 50; new **`offset`** parameter to read on (the response gives `suite.offset` and the number of remaining articles);
+  - **compact output** (`compact`, automatic beyond 30 articles): date, newspaper, title once, link and passage text, without image links, sections or positions; 200 characters of context and 2 passages per article by default. Test: 27 % of the full size for 200 articles;
+  - **single, complete export**: with `exporter=True`, the export is written only once all articles are loaded (otherwise: "run the same call again").
+- `impresso_entites_articles` also accepts up to 500 articles.
 
 ## 1.0.15 — 2026-11-07 (development)
 

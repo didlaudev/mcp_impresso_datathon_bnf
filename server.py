@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.15 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.16 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,11 +157,12 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.15 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.16 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
-LIMITE_PASSAGES = 100    # articles traités au maximum par impresso_passages
+LIMITE_PASSAGES = 500    # articles traités au maximum par impresso_passages (v1.0.16 : 100 → 500)
+COMPACT_AUTO = 30        # au-delà de 30 articles, sortie compacte par défaut (v1.0.16)
 TEXTE_MAX_DEFAUT = 8000  # caractères renvoyés par impresso_article
 PARALLELE = 2            # téléchargements simultanés (au-delà, l'API peut limiter le débit : 429)
 ESSAIS = 3               # tentatives en cas de coupure réseau
@@ -1263,14 +1264,15 @@ def _passages(texte: str, motif: re.Pattern, contexte: int, max_passages: int,
 # --------------------------------------------------------------------------
 
 def _selection(term, variantes, tous_les_mots, date_debut, date_fin, journal_id, langue,
-               pays, ids, order_by, limite) -> tuple[list[str], dict[str, dict], int | None]:
+               pays, ids, order_by, limite, depart: int = 0) -> tuple[list[str], dict[str, dict], int | None]:
     """Identifiants à traiter : ceux fournis, ou le résultat d'une recherche
-    (pages de 50). Renvoie (ids, résumés issus de la recherche, total trouvé)."""
+    (pages de 50, à partir de `depart`). Renvoie (ids, résumés issus de la
+    recherche, total trouvé)."""
     infos: dict[str, dict] = {}
     if ids:
         liste = [i.strip() for i in (ids.split(",") if isinstance(ids, str) else ids) if i.strip()]
-        return list(dict.fromkeys(liste))[:limite], infos, None
-    liste_ids, offset, total = [], 0, None
+        return list(dict.fromkeys(liste))[depart:depart + limite], infos, None
+    liste_ids, offset, total = [], max(0, depart), None
     while len(liste_ids) < limite:
         n = min(LIMITE_MAX, limite - len(liste_ids))
         res = _appel(lambda c: c.search.find(
@@ -1812,8 +1814,8 @@ def impresso_passages(
     pays: str | list[str] | None = None,
     ids: str | list[str] | None = None,
     surligner: str | list[str] | None = None,
-    contexte: int = 350,
-    max_passages: int = 3,
+    contexte: int | None = None,
+    max_passages: int | None = None,
     order_by: Literal["date", "-date", "relevance"] = "date",
     limite: int = 50,
     exporter: bool = False,
@@ -1821,6 +1823,8 @@ def impresso_passages(
     cache_seul: bool = False,
     entites: bool = False,
     regrouper_depeches: bool = True,
+    offset: int = 0,
+    compact: bool | None = None,
 ) -> dict:
     """Recherche + lecture en un seul appel : renvoie, pour chaque article trouvé,
     seulement les passages où apparaît le terme (et non la page entière).
@@ -1833,10 +1837,19 @@ def impresso_passages(
     - ids : à la place d'une recherche, liste d'identifiants d'articles à traiter.
     - surligner : termes à repérer dans le texte s'ils diffèrent de la recherche
       (par défaut : term + variantes). Tolère accents, casse et tirets.
-    - contexte : caractères gardés de part et d'autre de la mention (défaut 350).
-    - max_passages : passages maximum par article (défaut 3).
-    - limite : articles traités, 1 à 100 (défaut 50). Les textes déjà lus viennent
-      du cache local, sans appel API ni quota.
+    - contexte : caractères gardés de part et d'autre de la mention (défaut 350 ;
+      200 en sortie compacte).
+    - max_passages : passages maximum par article (défaut 3 ; 2 en sortie compacte).
+    - limite : articles traités, 1 à 500 (défaut 50 ; recherche paginée
+      automatiquement par pages de 50). Les textes déjà lus viennent du cache
+      local, sans appel API ni quota. Au-delà de ~100 articles, plusieurs
+      relances sont souvent nécessaires (« incomplet ») : les téléchargements
+      continuent en arrière-plan.
+    - offset : rang de départ dans les résultats (pour lire la suite : la
+      réponse donne « suite.offset »).
+    - compact : sortie réduite (date, journal, titre, lien, texte des passages,
+      sans liens d'image ni titres répétés). Par défaut automatique au-delà de
+      30 articles. L'export (exporter=True) reste toujours complet.
     - exporter : écrit aussi le résultat complet en JSON et CSV dans exports/.
     - mise_en_page (défaut True) : pour les pages non découpées (BnF), retrouve le
       vrai titre de l'article, l'intertitre et la rubrique d'après la taille des
@@ -1862,9 +1875,13 @@ def impresso_passages(
     heuristique_majuscules). À vérifier sur l'image en cas de doute.
     """
     t0 = time.time()
-    contexte = max(80, min(contexte, 2000))
-    max_passages = max(1, min(max_passages, 10))
     limite = max(1, min(limite, LIMITE_PASSAGES))
+    if compact is None and not ids:
+        compact = limite > COMPACT_AUTO
+    elif compact is None:
+        compact = len(_variantes(None, ids)) > COMPACT_AUTO
+    contexte = max(80, min(contexte if contexte is not None else (200 if compact else 350), 2000))
+    max_passages = max(1, min(max_passages if max_passages is not None else (2 if compact else 3), 10))
 
     termes = _variantes(term, variantes)
     a_surligner = _variantes(None, surligner) or termes
@@ -1873,8 +1890,9 @@ def impresso_passages(
     motif = _motif(a_surligner)
 
     # 1. Liste des articles : identifiants fournis, ou recherche (pages de 50)
+    offset = max(0, offset)
     liste_ids, infos, total = _selection(term, variantes, tous_les_mots, date_debut, date_fin,
-                                         journal_id, langue, pays, ids, order_by, limite)
+                                         journal_id, langue, pays, ids, order_by, limite, offset)
 
     # 2. Textes complets : cache d'abord, sinon téléchargement en arrière-plan
     def analyser(item_id: str, d: dict, du_cache: bool) -> dict:
@@ -1931,8 +1949,17 @@ def impresso_passages(
         **(regroupement or {}),
         "articles": utiles,
     }
-    if total is not None and total > len(liste_ids):
-        sortie["suite"] = f"{total - len(liste_ids)} articles non traités : augmenter limite ou affiner."
+    if total is not None and total > offset + len(liste_ids):
+        restants = total - offset - len(liste_ids)
+        sortie["suite"] = {"offset": offset + len(liste_ids), "articles_restants": restants,
+                           "conseil": (f"{restants} articles non traités : relancer avec "
+                                       f"offset={offset + len(liste_ids)} (même recherche), "
+                                       "augmenter limite (500 au plus) ou affiner.")}
+    if offset:
+        sortie["offset"] = offset
+    if compact:
+        sortie["articles"] = [_compacter(a) for a in utiles]
+        sortie["format"] = "compact (exporter=True pour tout : liens d'image, titres, rubriques)"
     if hors_cache:
         sortie["hors_cache"] = hors_cache
         reserves = _reserves(hors_cache)
@@ -1953,8 +1980,38 @@ def impresso_passages(
     if erreurs:
         sortie["erreurs"] = erreurs
     if exporter:
-        sortie["export"] = _exporter("_".join(a_surligner[:3]), a_exporter)
+        if non_finis:
+            # v1.0.16 : un seul export, complet, quand tous les articles sont chargés
+            sortie["export"] = ("non écrit : des articles sont encore en téléchargement ; "
+                                "relancer le même appel, l'export complet sera écrit à la fin")
+        else:
+            sortie["export"] = _exporter("_".join(a_surligner[:3]) + (f"_{offset}" if offset else ""),
+                                         a_exporter)
     return sortie
+
+
+def _compacter(a: dict) -> dict:
+    """Sortie compacte d'un article de impresso_passages (v1.0.16) : le titre une
+    seule fois, le texte des passages, sans liens d'image ni métadonnées de bloc."""
+    passages, titre = [], a.get("titre")
+    for p in a.get("passages", []):
+        if p.get("meme_depeche_que"):
+            passages.append({"meme_depeche_que": p["meme_depeche_que"]})
+            continue
+        if not titre and p.get("titre"):
+            titre = p["titre"]
+        c = {"texte": p.get("passage")}
+        if p.get("intertitre"):
+            c["intertitre"] = p["intertitre"]
+        if p.get("depeche"):
+            c["depeche"] = p["depeche"]["groupe_id"]
+        if p.get("entites"):
+            c["entites"] = p["entites"]
+        passages.append(c)
+    sortie = {"id": a.get("id"), "date": a.get("date"), "journal": a.get("journal"),
+              "titre": (titre or "")[:160] or None, "mentions": a.get("mentions"),
+              "lien": a.get("lien"), "passages": passages}
+    return {k: v for k, v in sortie.items() if v is not None}
 
 
 def _exporter_entites(nom: str, agregat: dict) -> dict:
