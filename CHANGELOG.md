@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.15 — 2026-11-07 (développement)
+
+- **`tests/bir_hakeim.py` : référence mise à jour** d'après le test de la v1.0.14 (184 articles longs réévalués) : huit articles, dont *L'Impartial* 15/06 (« La Journée des Alliés », rang 1) ; attentes fixées pour les articles longs dilués (*Die Tat* 15/06 et *Confédéré* 15/06 dans les 10 premiers, au lieu des rangs 284 et 226 sans passage). Avec `--sans-passage`, ces trois articles sont mesurés sans attente.
+
 ## 1.0.14 — 2026-11-07 (développement)
 
 - **Classement par passage : tous les articles longs** (jusqu'à 200 par défaut, `articles_longs_max`, au lieu des 50 mieux classés). Test du 07/11 : le critère « mieux classés » écartait justement les articles dilués (*Die Tat* 15/06 au rang 284 sur 284, *Confédéré* 15/06 au rang 226), puisqu'un article dilué est mal classé par construction. Encodages en parallèle (3 à la fois), durée maximale de l'étape portée à 600 s (arrière-plan).
@@ -104,6 +108,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.15 — 2026-11-07 (development)
+
+- **`tests/bir_hakeim.py`: reference updated** from the v1.0.14 test (184 long articles re-ranked): eight articles, including *L'Impartial* 15/06 ("La Journée des Alliés", rank 1); expectations set for long diluted articles (*Die Tat* 15/06 and *Confédéré* 15/06 in the top 10, instead of ranks 284 and 226 without passages). With `--sans-passage`, these three articles are measured without expectation.
 
 ## 1.0.14 — 2026-11-07 (development)
 

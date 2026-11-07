@@ -17,10 +17,12 @@ This test CALLS THE IMPRESSO API with your account. Cost: a keyword search
 articles (quota), except those already cached.
 
 La question : « les prisonniers français libres risquent d'être traités comme
-francs-tireurs ». Sept articles de juin 1942 traitent exactement ce sujet
-(établis à la main par recherche par mots-clés, 01/11 et 07/11/2026). Le test
-indique pour chacun son rang, ou s'il n'a pas d'embedding chez Impresso.
-Il échoue (code 1) si les résultats de référence du 07/11/2026 se dégradent.
+francs-tireurs ». Huit articles de juin 1942 traitent exactement ce sujet
+(établis par recherche par mots-clés et recherche hybride, 01/11 et 07/11/2026).
+Le test indique pour chacun son rang, ou s'il n'a pas d'embedding chez Impresso.
+Il échoue (code 1) si les résultats de référence du 07/11/2026 (v1.0.14) se
+dégradent. Sans classement par passage (--sans-passage), les articles longs
+dilués (sommaires, chroniques) ne sont pas évalués.
 """
 
 from __future__ import annotations
@@ -43,6 +45,7 @@ REQUETE = dict(term="Hakeim", variantes="Hacheim,Hakim,Harkeim",
 #   attendu = rang maximal acceptable (int), ou "sans_embedding"
 #   expected = worst acceptable rank (int), or "sans_embedding"
 REFERENCE = {
+    "IMP-1942-06-15-a-i0093": ("L'Impartial 15/06 — La Journée des Alliés (dépêche Extel, France libre)", 3),
     "DTT-1942-06-16-a-i0040": ("Die Tat 16/06 — Die Behandlung der gefangenen De-Gaulle-Truppen", 3),
     "NZZ-1942-06-13-a-i0050": ("NZZ 13/06 — page entière", 10),
     "JDG-1942-06-17-a-i0099": ("Journal de Genève 17/06 — Les Gaullistes seront traités comme "
@@ -51,11 +54,12 @@ REFERENCE = {
     "GDL-1942-06-15-a-i0081": ("Gazette de Lausanne 15/06 — Les gaullistes assimilés à des "
                                "francs-tireurs ?", "sans_embedding"),
     "DTT-1942-06-15-a-i0039": ("Die Tat 15/06 — sommaire (… Behandlung der gefangenen De "
-                               "Gaulle-Truppen …)", None),
-    "LCE-1942-06-15-a-i0032": ("Confédéré 15/06 — En marge des faits internationaux", None),
+                               "Gaulle-Truppen …)", 10),
+    "LCE-1942-06-15-a-i0032": ("Confédéré 15/06 — En marge des faits internationaux", 10),
 }
-# None = pas d'attente fixée : on mesure (sommaires longs, cible du classement par passage)
-# None = no fixed expectation: measured (long digests, target of passage ranking)
+# Articles longs dilués : attente fixée seulement avec le classement par passage.
+# Long diluted articles: expectation only with passage ranking.
+DILUES = {"IMP-1942-06-15-a-i0093", "DTT-1942-06-15-a-i0039", "LCE-1942-06-15-a-i0032"}
 
 
 def lancer(par_passage: bool) -> dict:
@@ -118,6 +122,8 @@ def main() -> int:
         else:
             etat = "ABSENT (ne contient pas les mots ?)"
         ok = True
+        if args.sans_passage and aid in DILUES:
+            attendu = None  # sans passage, on mesure seulement
         if isinstance(attendu, int):
             ok = bool(a) and a["rang"] <= attendu
         elif attendu == "sans_embedding":
@@ -132,7 +138,7 @@ def main() -> int:
     if args.json:
         print(json.dumps({k: v for k, v in r.items() if k != "tous"}, ensure_ascii=False, indent=2))
     print("Tout est conforme à la référence. / All good." if not echecs
-          else f"{echecs} écart(s) par rapport à la référence du 07/11/2026.")
+          else f"{echecs} écart(s) par rapport à la référence du 07/11/2026 (v1.0.14).")
     return 0 if not echecs else 1
 
 

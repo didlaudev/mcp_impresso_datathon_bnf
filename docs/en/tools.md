@@ -70,7 +70,7 @@ Articles close in meaning to a `texte`, an article passage (`id` + `surligner`, 
 
 - **Meaning only**: `candidats` (default 50, max 100) neighbours requested in one call, sorted by relevance. The score is relative to the best match of the query.
 - **Hybrid mode**: with `term` / `variantes`, all articles containing the words (up to 1,000) are ranked by the server by **true cosine similarity** with the query (comparable across queries). Articles without an embedding (poor OCR, under 200 characters) are listed separately in `sans_embedding`: often short dispatches, worth reading directly.
-- **Test set**: `tests/bir_hakeim.py` replays the reference search (Bir Hakeim prisoners, June–July 1942) and gives the rank of the seven known articles.
+- **Test set**: `tests/bir_hakeim.py` replays the reference search (Bir Hakeim prisoners, June–July 1942) and gives the rank of the eight known articles.
 - **Passage-level ranking** (`par_passage`, on by default in hybrid mode): a long article (at least 500 words: whole page, news digest, column) has a single vector for all its topics. For **all** long articles (up to 200, `articles_longs_max`), the passages around the words are embedded and the best cosine is kept (`cosinus_article`, `cosinus_passage`, `meilleur_passage`). Reading them counts against the quota, unless cached.
 - **Duration**: a semantic search can take 1 to 3 minutes on Impresso's side. After 40 s the tool answers `incomplet`; the search goes on, and the same call made again 20 to 30 s later returns the result from the cache.
 
