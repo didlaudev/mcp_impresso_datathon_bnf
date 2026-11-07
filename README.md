@@ -52,6 +52,7 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | [Prompts and resources](docs/en/prompts-and-resources.md) | Guided requests, resources, test examples |
 | [MCP Inspector](docs/en/inspector.md) | Test the server in the browser; modified build included |
 | [Troubleshooting](docs/en/troubleshooting.md) | Common problems and fixes |
+| [Tutorials](tutorial/) | Two case studies as PDF (in French): [Bir Hakeim (June 1942) and the fate of the French prisoners in the press](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf); [Guide: researching Impresso with the MCP server](tutorial/guide-recherche-impresso-bir-hakeim-guisan.pdf) (an event, Bir Hakeim; a person, Henri Guisan) |
 | [Changelog](CHANGELOG.md) | |
 
 ## Repository contents
@@ -68,6 +69,7 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | `tests/verifier.py` | server check that uses no quota |
 | `tests/bir_hakeim.py` | reference test set for semantic search (calls the API, limited quota) |
 | `exemples/` | MCP client configurations to adapt |
+| `tutorial/` | tutorials and case studies (PDF) |
 | `releases/` | GitHub release notes, one file per version |
 | `inspector/` | **modified build** of MCP Inspector 2.13.0 ([details](inspector/README.md)) |
 
