@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.16 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.17 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.16 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.17 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3020,13 +3020,14 @@ def impresso_entites(
     wikidata_id: str | list[str] | None = None,
     entity_id: str | list[str] | None = None,
     wikidata: bool = False,
-    repartition: Literal["year", "month", "newspaper", "language"] | None = None,
+    repartition: Literal["year", "decade", "month", "newspaper", "language"] | None = None,
     date_debut: str | None = None,
     date_fin: str | None = None,
     journal_id: str | list[str] | None = None,
     exemples: int = 0,
     limite: int = 10,
     depuis_naissance: bool = True,
+    verifier_formes: bool = False,
 ) -> dict:
     """Personnes et lieux reconnus automatiquement dans tout le corpus Impresso.
 
@@ -3037,13 +3038,24 @@ def impresso_entites(
     wikidata=True ajoute les détails Wikidata (plus lent).
 
     Pour la PREMIÈRE entité trouvée :
-    - repartition : nombre d'articles qui la citent par 'year', 'month',
-      'newspaper' ou 'language' (filtrable par date_debut, date_fin, journal_id) ;
+    - repartition : nombre d'articles qui la citent par 'year', 'decade'
+      (décennie), 'month', 'newspaper' ou 'language' (filtrable par date_debut,
+      date_fin, journal_id) ;
     - exemples : n premiers articles qui la citent, par date (0 = aucun ; max 20).
     - depuis_naissance (défaut True) : pour une personne dont Wikidata donne la
       date de naissance, repartition et exemples commencent à cette date ; le
       nombre d'articles antérieurs écartés est indiqué (filtre_naissance).
       Les dates de naissance et de décès sont ajoutées à l'entité.
+    - verifier_formes (avec exemples ; lecture des articles = quota) : pour
+      chaque exemple, les formes lues dans le texte (« René Guisan »,
+      « général Guisan ») et un verdict : 'confirme' (prénom de la personne lu),
+      'autre_prenom' (autre prénom lu : homonyme probable), 'nom_avec_titre'
+      (« général Guisan », « M. Guisan » : à juger selon le titre),
+      'nom_seul' (indécidable), 'non_trouve' ; avec l'âge de la personne à la
+      date de l'article. Synthèse des verdicts dans exemples.verdicts.
+    - comptage : le nombre d'articles de l'entité (index des entités d'Impresso)
+      peut dépasser celui que la recherche atteint (Guisan : 13 560 contre
+      10 979, toutes facettes concordantes) ; la réponse donne les deux.
     """
     if not (term or wikidata_id or entity_id):
         return {"erreur": "parametres", "message": "Indiquer term, wikidata_id ou entity_id."}
@@ -3094,17 +3106,129 @@ def impresso_entites(
             sortie["filtre_naissance"] = note
         filtres = dict(entity_id=eid, date_range=_dates(debut, date_fin),
                        newspaper_id=_liste(journal_id))
+        # v1.0.17 : écart entre l'index des entités et ce que la recherche atteint
+        try:
+            ft = _appel(lambda c: c.search.facet(facet="type", order_by="count", limit=50, entity_id=eid))
+            accessibles = sum(v["nombre"] or 0 for v in _valeurs_facet(ft.raw))
+            annonces = ents[0].get("articles")
+            sortie["comptage"] = {
+                "selon_index_entites": annonces,
+                "accessibles_par_la_recherche": accessibles,
+                **({"ecart": annonces - accessibles,
+                    "explication": ("articles comptés dans l'index des entités d'Impresso mais qu'aucune "
+                                    "recherche publique n'atteint (toutes les facettes donnent le même "
+                                    "total) : cause non documentée (autres médias, droits du compte ou "
+                                    "décalage entre index ?). Les répartitions et exemples portent sur "
+                                    "les articles accessibles.")}
+                   if isinstance(annonces, int) and annonces > accessibles else {}),
+            }
+        except Exception:
+            pass
         if repartition:
-            f = _appel(lambda c: c.search.facet(facet=repartition, order_by="value", limit=200, **filtres))
+            facette = "year" if repartition == "decade" else repartition
+            f = _appel(lambda c: c.search.facet(facet=facette, order_by="value", limit=500, **filtres))
             vals = _valeurs_facet(f.raw)
+            if repartition == "decade":  # v1.0.17
+                par_dec: dict[int, int] = {}
+                for v in vals:
+                    try:
+                        dec = int(v["valeur"]) // 10 * 10
+                    except (TypeError, ValueError):
+                        continue
+                    par_dec[dec] = par_dec.get(dec, 0) + (v["nombre"] or 0)
+                vals = [{"valeur": d, "libelle": f"{d}-{d + 9}", "nombre": n} for d, n in sorted(par_dec.items())]
             sortie["repartition"] = {"entite": ents[0].get("libelle"), "par": repartition,
                                      "total_articles": sum(v["nombre"] or 0 for v in vals),
                                      "valeurs": vals}
         if exemples:
             r = _appel(lambda c: c.search.find(order_by="date", limit=max(1, min(exemples, 20)), **filtres))
-            sortie["exemples"] = {"entite": ents[0].get("libelle"), "total": r.total,
-                                  "articles": [_resume_article(d) for d in r.raw.get("data", [])]}
+            articles = [_resume_article(d) for d in r.raw.get("data", [])]
+            if verifier_formes and ents[0].get("type") == "person":
+                _verifier_formes(articles, eid, ents[0].get("libelle") or "", naissance, vie.get("deces"))
+            sortie["exemples"] = {"entite": ents[0].get("libelle"), "total": r.total, "articles": articles}
+            if verifier_formes:
+                verdicts = {}
+                for a in articles:
+                    v = (a.get("verification") or {}).get("verdict")
+                    if v:
+                        verdicts[v] = verdicts.get(v, 0) + 1
+                sortie["exemples"]["verdicts"] = verdicts
     return sortie
+
+
+_TITRES = {"m", "mm", "monsieur", "messieurs", "mme", "madame", "mlle", "dr", "docteur", "general",
+           "colonel", "commandant", "capitaine", "lieutenant", "major", "marechal", "president",
+           "conseiller", "federal", "herr", "frau", "oberst", "oberstkorpskommandant", "korpskommandant",
+           "divisionar", "oberstdivisionar", "le", "la", "du", "de", "des", "von", "der", "und", "et",
+           "feu", "sieur", "abbe", "pasteur", "professeur", "prof", "syndic", "juge", "ingenieur"}
+
+
+def _verifier_formes(articles: list[dict], eid: str, libelle: str, naissance: str | None,
+                     deces: str | None = None) -> None:
+    """v1.0.17 — Homonymes : lit chaque article (cache ou quota) et regarde les
+    formes sous lesquelles l'entité est citée. Ajoute à chaque article
+    « verification » : formes lues, verdict, âge à la date de l'article."""
+    def mots_ordonnes(x: str) -> list[str]:
+        return re.findall(r"\w+", _normalise(x or ""))
+    mots_libelle = mots_ordonnes(libelle)
+    nom = mots_libelle[-1] if mots_libelle else ""
+    prenoms = set(mots_libelle[:-1])
+    futures = {a["id"]: _telecharger(a["id"]) for a in articles if a.get("id")}
+    wait(list(futures.values()), timeout=max(5.0, BUDGET_S - 5))
+    for a in articles:
+        v: dict[str, Any] = {}
+        if naissance and a.get("date"):
+            try:
+                age = (dt.date.fromisoformat(a["date"]) - dt.date.fromisoformat(naissance)).days // 365
+                v["age_a_la_date"] = age
+                if age < 16:
+                    v["remarque"] = "enfant à cette date : homonyme probable"
+                if deces and a["date"] > deces:
+                    v["remarque"] = "après le décès : mention posthume (ou homonyme)"
+            except ValueError:
+                pass
+        f = futures.get(a.get("id"))
+        if f is None or not f.done() or f.exception() is not None:
+            v["verdict"] = "non_lu"
+            a["verification"] = v
+            continue
+        brut, _ = f.result()
+        formes = []
+        for m in _mentions_article(brut):
+            if m["type"] != "personnes":
+                continue
+            mots_m = mots_ordonnes(m["forme"])
+            if m.get("id") == eid or (nom and nom in mots_m):
+                if m["forme"] not in formes:
+                    formes.append(m["forme"])
+        if not formes:  # mention non reconnue : chercher le nom dans le texte
+            texte = (brut.get("text") or {}).get("content") or ""
+            for x in re.finditer(r"((?:[A-ZÉÈÀ][\w.'-]+\s+){0,2})" + re.escape(libelle.split()[-1]) + r"\b", texte):
+                forme = (x.group(0) or "").strip()
+                if forme and forme not in formes:
+                    formes.append(forme)
+                if len(formes) >= 5:
+                    break
+        verdicts = []
+        for forme in formes:
+            mots_f = [w for w in mots_ordonnes(forme) if w != nom]
+            if prenoms & set(mots_f):
+                verdicts.append("confirme")
+            elif any(w not in _TITRES and len(w) > 1 for w in mots_f):
+                verdicts.append("autre_prenom")
+            elif any(w in _TITRES for w in mots_f):
+                verdicts.append("nom_avec_titre")
+            else:
+                verdicts.append("nom_seul")
+        v["formes_lues"] = formes[:8]
+        v["verdict"] = ("confirme" if "confirme" in verdicts else
+                        "autre_prenom" if "autre_prenom" in verdicts else
+                        "nom_avec_titre" if "nom_avec_titre" in verdicts else
+                        "nom_seul" if verdicts else "non_trouve")
+        if v["verdict"] == "autre_prenom":
+            v["autres_prenoms"] = sorted({w for f_ in formes for w in mots_ordonnes(f_)
+                                         if w != nom and w not in prenoms and w not in _TITRES and len(w) > 1})
+        a["verification"] = v
 
 
 @protege

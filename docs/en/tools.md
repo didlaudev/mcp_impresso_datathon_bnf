@@ -84,7 +84,10 @@ Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caractere
 ### `impresso_journaux` and `impresso_entites`
 
 - `impresso_journaux` (newspapers): available titles (identifier, languages, period); `term` filters on the name.
-- `impresso_entites` (entities): people and places across the corpus, by name (`term`), `wikidata_id` or `entity_id`; `wikidata=True` adds Wikidata dates and description; `repartition` (`year`, `month`, `newspaper`, `language`) and `exemples` (examples) for the first entity found.
+- `impresso_entites` (entities): people and places across the corpus, by name (`term`), `wikidata_id` or `entity_id`; `wikidata=True` adds Wikidata dates and description; `repartition` (`year`, `decade`, `month`, `newspaper`, `language`) and `exemples` (examples) for the first entity found.
+  - People: birth and death dates added; mentions before birth left out (`depuis_naissance`).
+  - `verifier_formes=True` (with `exemples`, reads the articles): forms read in each article ("René Guisan", "général Guisan") and a verdict — `confirme` (confirmed), `autre_prenom` (other first name: likely namesake), `nom_avec_titre` (surname with title), `nom_seul` (surname only), `non_trouve` (not found) — with the person's age at the date (child, posthumous mention).
+  - `comptage` (count): number of articles according to the entity index and number actually reachable by search (Guisan: 13,560 vs 10,979); distributions and examples cover the reachable articles.
 
 ### `impresso_depeches` — follow a dispatch from one newspaper to another
 

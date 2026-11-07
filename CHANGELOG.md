@@ -2,6 +2,13 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.17 — 2026-11-07 (développement)
+
+- **`impresso_entites`** :
+  - **écart des comptages expliqué** (`comptage`) : l'index des entités d'Impresso annonce plus d'articles que la recherche n'en atteint (Guisan : 13 560 contre 10 979 ; recherche, facettes type, droits, année et pays concordent toutes à 10 979). La réponse donne les deux nombres et l'écart ; cause non documentée, question à poser à Impresso ;
+  - **répartition par décennie** (`repartition="decade"`) ; la répartition demande maintenant jusqu'à 500 valeurs (Guisan : 189 années) ;
+  - **homonymes** (`verifier_formes=True`, avec `exemples`) : lecture de chaque exemple (cache ou quota) et formes sous lesquelles la personne est citée, avec un verdict (`confirme`, `autre_prenom`, `nom_avec_titre`, `nom_seul`, `non_trouve`), l'âge de la personne à la date de l'article et une remarque pour l'enfance ou une mention posthume. Synthèse dans `exemples.verdicts`. Remplace l'idée d'un âge minimum (écartée).
+
 ## 1.0.16 — 2026-11-07 (développement)
 
 - **`impresso_passages`** :
@@ -116,6 +123,13 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.17 — 2026-11-07 (development)
+
+- **`impresso_entites`**:
+  - **count gap explained** (`comptage`): Impresso's entity index reports more articles than search can reach (Guisan: 13,560 vs 10,979; search and the type, copyright, year and country facets all agree on 10,979). The response gives both numbers and the gap; cause undocumented, a question for Impresso;
+  - **distribution by decade** (`repartition="decade"`); the distribution now asks for up to 500 values (Guisan: 189 years);
+  - **namesakes** (`verifier_formes=True`, with `exemples`): each example is read (cache or quota) and the forms under which the person is cited are listed, with a verdict (`confirme`, `autre_prenom`, `nom_avec_titre`, `nom_seul`, `non_trouve`), the person's age at the article date and a note for childhood or posthumous mentions. Summary in `exemples.verdicts`. Replaces the minimum-age idea (dropped).
 
 ## 1.0.16 — 2026-11-07 (development)
 

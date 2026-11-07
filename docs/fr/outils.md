@@ -84,7 +84,10 @@ Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_ca
 ### `impresso_journaux` et `impresso_entites`
 
 - `impresso_journaux` : titres disponibles (identifiant, langues, période) ; `term` filtre sur le nom.
-- `impresso_entites` : personnes et lieux de tout le corpus, par nom (`term`), `wikidata_id` ou `entity_id` ; `wikidata=True` ajoute dates et description Wikidata ; `repartition` (`year`, `month`, `newspaper`, `language`) et `exemples` pour la première entité trouvée.
+- `impresso_entites` : personnes et lieux de tout le corpus, par nom (`term`), `wikidata_id` ou `entity_id` ; `wikidata=True` ajoute dates et description Wikidata ; `repartition` (`year`, `decade`, `month`, `newspaper`, `language`) et `exemples` pour la première entité trouvée.
+  - Personnes : dates de naissance et de décès ajoutées ; mentions antérieures à la naissance écartées (`depuis_naissance`).
+  - `verifier_formes=True` (avec `exemples`, lecture des articles) : formes lues dans chaque article (« René Guisan », « général Guisan ») et verdict — `confirme`, `autre_prenom` (homonyme probable), `nom_avec_titre`, `nom_seul`, `non_trouve` — avec l'âge de la personne à la date (enfant, mention posthume).
+  - `comptage` : nombre d'articles selon l'index des entités et nombre réellement accessible par la recherche (Guisan : 13 560 contre 10 979) ; répartitions et exemples portent sur les articles accessibles.
 
 ### `impresso_depeches` — suivre une dépêche d'un journal à l'autre
 
