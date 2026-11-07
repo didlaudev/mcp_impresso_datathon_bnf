@@ -20,6 +20,7 @@ Version publique. Elle regroupe les versions de développement 1.0.01 à 1.0.19 
 - Recherche sémantique : rend la main avant la coupure de 60 s (arrière-plan et cache) ; délai de 180 s sans réessai inutile.
 - Blocage possible du serveur (verrous) dans les téléchargements et la recherche sémantique.
 - `par_journal` (agences) : filtre `nag` de l'API, qu'`impresso-py` n'expose pas.
+- **`impresso_facet` renvoyait les valeurs les MOINS fréquentes** quand le nombre de valeurs dépassait `limite` (défaut présent depuis la 1.0.0) : le tri `count` de l'API est croissant ; le serveur demande maintenant `-count`. Constaté le 07/11 : facette `newspaper` sur Hakeim, juin 1942 — 26 articles dans 8 petits titres au lieu des grands titres suisses.
 
 ### Dans les finitions de la 1.1.0
 - `impresso_facet(facet="agence", par_journal=True)` : les journaux de chaque agence sont obtenus avec le filtre `nag` (le filtre `entity_id` renvoyait 0) ;
@@ -182,6 +183,7 @@ Public release. It brings together development versions 1.0.01 to 1.0.19 (detail
 - Semantic search: returns before the 60 s cut-off (background and cache); 180 s timeout without useless retries.
 - Possible server deadlock (locks) in downloads and semantic search.
 - `par_journal` (agencies): uses the API's `nag` filter, which `impresso-py` does not expose.
+- **`impresso_facet` returned the LEAST frequent values** when there were more values than `limite` (bug present since 1.0.0): the API's `count` sort is ascending; the server now asks for `-count`. Found on 7 Nov: `newspaper` facet on Hakeim, June 1942 — 26 articles in 8 small titles instead of the main Swiss titles.
 
 ### In the 1.1.0 finishing touches
 - `impresso_facet(facet="agence", par_journal=True)`: each agency's newspapers are obtained with the `nag` filter (the `entity_id` filter returned 0);

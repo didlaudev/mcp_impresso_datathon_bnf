@@ -1643,9 +1643,13 @@ def impresso_facet(
         country=_liste(pays),
         entity_id=_liste(entity_id),
     )
+    # v1.1.0 : pour l'API, « count » trie par nombre CROISSANT et « -count » par nombre
+    # décroissant. Avec une limite, « count » renvoyait les valeurs les MOINS fréquentes
+    # (défaut présent depuis la 1.0.0). Les plus fréquentes d'abord : « -count ».
+    tri_api = "-count" if order_by == "count" else order_by
     res = _appel(lambda c: c.search.facet(
         facet=nom_api,
-        order_by=order_by,
+        order_by=tri_api,
         limit=max(1, min(limite, 200)),
         **filtres,
     ))
@@ -1716,13 +1720,13 @@ def _pays_journaux() -> dict[str, str]:
     memo = _calcul_lire(cle)
     if memo and memo.get("le", "") >= (dt.datetime.now() - dt.timedelta(days=7)).isoformat():
         return memo["pays"]
-    r = _appel(lambda c: c.search.facet(facet="country", order_by="count", limit=50))
+    r = _appel(lambda c: c.search.facet(facet="country", order_by="-count", limit=50))
     pays: dict[str, str] = {}
     for v in _valeurs_facet(r.raw):
         code = v.get("valeur")
         if not code:
             continue
-        rj = _appel(lambda c, code=code: c.search.facet(facet="newspaper", order_by="count", limit=500,
+        rj = _appel(lambda c, code=code: c.search.facet(facet="newspaper", order_by="-count", limit=500,
                                                          country=code))
         for j in _valeurs_facet(rj.raw):
             if j.get("valeur"):
@@ -1747,7 +1751,7 @@ def _facette_avec_agence(c, facet: str, nag: str, limite: int, filtres: dict) ->
         id=RS.get_enum_from_literal(facet, RS.GetSearchFacetId),
         filters=RS.filters_as_protobuf(f),
         limit=limite,
-        order_by=RS.get_enum_from_literal("count", RS.GetSearchFacetOrderBy),
+        order_by=RS.get_enum_from_literal("-count", RS.GetSearchFacetOrderBy),
     )
     RS.raise_for_error(resultat)
     return resultat.to_dict()
@@ -3192,7 +3196,7 @@ def impresso_entites(
                        newspaper_id=_liste(journal_id))
         # v1.0.17 : écart entre l'index des entités et ce que la recherche atteint
         try:
-            ft = _appel(lambda c: c.search.facet(facet="type", order_by="count", limit=50, entity_id=eid))
+            ft = _appel(lambda c: c.search.facet(facet="type", order_by="-count", limit=50, entity_id=eid))
             accessibles = sum(v["nombre"] or 0 for v in _valeurs_facet(ft.raw))
             annonces = ents[0].get("articles")
             sortie["comptage"] = {
