@@ -65,6 +65,7 @@ Pas à pas complet : [docs/fr/demarrage-rapide.md](docs/fr/demarrage-rapide.md).
 | `install.bat`, `install.sh` | installation dans un environnement isolé `.venv` |
 | `requirements.txt` | dépendances (dont `impresso-py` épinglé sur un commit) |
 | `tests/verifier.py` | vérification du serveur, sans consommer de quota |
+| `tests/bir_hakeim.py` | jeu de test de référence de la recherche sémantique (interroge l'API, quota limité) |
 | `exemples/` | configurations de clients MCP à adapter |
 | `releases/` | texte des releases GitHub, un fichier par version |
 | `inspector/` | **version modifiée** de MCP Inspector 2.13.0 ([détails](inspector/README.md)) |

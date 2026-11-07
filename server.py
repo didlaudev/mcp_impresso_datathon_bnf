@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.12 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.13 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.12 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.13 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -2376,53 +2376,54 @@ def impresso_similaires(
     articles_longs_max: int = PASSAGE_ARTICLES_MAX,
 ) -> dict:
     """Recherche sémantique (embeddings Impresso) : articles PROCHES PAR LE SENS,
-    même sans les mots exacts ni la même graphie (Hakeim / Hacheim / Harkeim).
+    même sans les mots exacts, dans une autre langue ou une autre graphie.
 
-    Point de départ (au choix) :
-    - texte : une phrase ou un paragraphe, ex. « les prisonniers français libres
-      risquent d'être traités comme francs-tireurs » ;
+    POINT DE DÉPART (au choix)
+    - texte : une phrase ou un paragraphe (envoyé au modèle gte-768 d'Impresso,
+      2000 caractères au plus), ex. « les prisonniers français libres risquent
+      d'être traités comme francs-tireurs » ;
     - id + surligner : le passage de l'article autour de ces termes (conseillé
-      pour les pages BnF : l'embedding d'une page entière mélange tous les sujets) ;
-    - id seul : l'embedding de l'article entier fourni par Impresso, ou à
-      défaut celui du début de son texte.
-    - contexte : caractères gardés autour du terme pour le passage (défaut 500).
-      Le texte envoyé au modèle est limité à 2000 caractères.
+      pour les pages BnF) ; contexte = caractères gardés (défaut 500) ;
+    - id seul : l'embedding de l'article fourni par Impresso.
 
-    Filtres : date_debut, date_fin ('AAAA-MM-JJ'), journal_id, langue, pays.
+    DEUX MODES
+    1. Sens seul (sans term) : Impresso renvoie les `candidats` voisins les
+       plus proches (défaut 50, max 100) dans un index APPROCHÉ, triés par
+       pertinence ; la réponse en garde `limite` (1 à 50) à partir de `offset`.
+       Score relatif au meilleur résultat de CETTE requête (1,0 = le plus
+       proche), non comparable d'une requête à l'autre.
+    2. Hybride (term / variantes / tous_les_mots, comme impresso_search) :
+       TOUS les articles qui contiennent les mots (jusqu'à 1000) sont classés
+       par le serveur au COSINUS RÉEL avec la requête (de -1 à 1, comparable
+       d'une requête à l'autre). Classement exhaustif. Conseillé pour un
+       événement daté : le sens seul mélange les époques (prisonniers de 1918,
+       de 1942, du FLN…). Ex. term='Hakeim', variantes='Hacheim,Hakim'.
+       - par_passage (défaut True) : articles longs (≥ 500 mots : pages,
+         sommaires, chroniques) réévalués sur leurs passages autour des mots
+         (articles_longs_max, défaut 50) ; score = meilleur cosinus entre
+         l'article et son passage. Leur lecture compte dans le quota.
+       - sans_embedding : articles qui contiennent les mots mais qui n'ont pas
+         d'embedding chez Impresso — souvent des dépêches courtes et
+         pertinentes : À LIRE directement (impresso_passages(ids=[…])).
 
-    MODE HYBRIDE (mots-clés + sens) : term et/ou variantes, comme dans
-    impresso_search (variantes en OU : 'Hakeim,Hacheim,Hakim' ;
-    tous_les_mots=True : tous les mots de term). TOUS les articles qui
-    CONTIENNENT ces mots (jusqu'à 1000) sont récupérés avec leur embedding,
-    puis classés par le serveur selon le cosinus réel avec le texte (ou
-    l'article) de départ. Exemple : term='Hakeim', variantes='Hacheim,Hakim',
-    texte='prisonniers traités comme francs-tireurs'. `candidats` est alors
-    sans effet. Le score est le cosinus (comparable d'une requête à l'autre).
-    Les articles qui contiennent les mots mais n'ont pas d'embedding (OCR
-    faible, texte court) sont listés à part (sans_embedding).
-    par_passage (défaut True, mode hybride) : les articles LONGS (≥ 500 mots :
-    pages entières, sommaires, chroniques) qui traitent du sujet en un
-    paragraphe ont un vecteur dilué ; leurs passages autour des mots sont
-    encodés et le meilleur cosinus est gardé (au plus articles_longs_max = 50
-    articles, les mieux classés ; leur lecture compte dans le quota).
-    Rappel : un article où le mot est déformé par l'OCR n'y figure pas :
-    ajouter la graphie fautive aux variantes.
+    FILTRES : date_debut, date_fin ('AAAA-MM-JJ'), journal_id, langue, pays.
 
-    - limite : 1 à 50 (défaut 10) : nombre d'articles renvoyés ; offset pour la suite.
-    - candidats : nombre de voisins demandés à Impresso en UN seul appel
-      (défaut 50, max 100), triés par pertinence ; la réponse en garde
-      `limite` à partir de `offset`. Plus de candidats = meilleur rappel,
-      mais appel plus long et plus coûteux en quota.
-    Durée : une recherche sémantique prend souvent 25 à 60 s chez Impresso.
-    Au-delà d'environ 40 s, l'outil rend la main avec incomplet=True ; la
-    recherche continue en arrière-plan : relancer le même appel 20 à 30 s plus
-    tard, le résultat vient alors du cache (instantané, sans nouvel appel).
-    Le score est relatif au meilleur résultat de CETTE requête (1,0 = le plus
-    proche) : il ne se compare pas d'une requête à l'autre. Une requête filtrée
-    renvoie toujours des résultats, même si aucun n'est pertinent.
-    L'article de départ est retiré des résultats. Les embeddings calculés sont
-    mis en cache. Pour lire ce que disent les articles trouvés, enchaîner avec
-    impresso_passages(ids=[...]) ou impresso_entites_articles(ids=[...]).
+    LIMITES (documentation Impresso et tests du 06–07/11/2026)
+    - Articles absents de l'index sémantique : OCR-QA < 0,6 ou moins de 200
+      caractères. Ils ne remontent jamais en mode 1 ; le mode 2 les liste.
+    - Un article où le mot est déformé par l'OCR (« Vir Hacheim ») n'est pas
+      trouvé en mode 2 : ajouter la graphie fautive aux variantes.
+    - Une requête filtrée renvoie toujours des résultats, même si aucun n'est
+      pertinent : lire les résultats avant de conclure.
+    - Un article long n'a qu'un vecteur pour tous ses sujets (d'où par_passage).
+    - Le même texte peut apparaître dans plusieurs journaux (dépêches) :
+      voir impresso_depeches.
+    - Durée : 2 s à 3 min chez Impresso. Après ~40 s, l'outil répond
+      incomplet=True ; la recherche continue en arrière-plan : relancer le MÊME
+      appel 20 à 30 s plus tard, le résultat vient du cache.
+
+    L'article de départ est retiré des résultats. Pour lire les articles
+    trouvés : impresso_passages(ids=[...]) ou impresso_entites_articles(ids=[...]).
     """
     t0 = time.time()
     limite = max(1, min(limite, LIMITE_MAX))

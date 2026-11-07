@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.13 — 2026-11-07 (développement)
+
+- **Description de `impresso_similaires` réécrite** : les deux modes (sens seul, hybride), le classement par passage, la liste `sans_embedding` et une section **Limites** (articles non encodés, mots déformés par l'OCR, requêtes filtrées qui renvoient toujours des résultats, articles longs, dépêches répétées, durée).
+- **Jeu de test de référence `tests/bir_hakeim.py`** : rejoue la recherche hybride sur les prisonniers de Bir Hakeim (juin–juillet 1942) et donne le rang des sept articles connus (*Die Tat* 15 et 16/06, NZZ 13/06, *Journal de Genève* 17/06, *Le Peuple* 15/06, *Gazette de Lausanne* 15/06, *Confédéré* 15/06). Code de sortie 1 si les résultats de référence du 07/11/2026 se dégradent. Interroge l'API (quota limité).
+
 ## 1.0.12 — 2026-11-07 (développement)
 
 - **`impresso_similaires`, classement par passage** (`par_passage`, activé par défaut en mode hybride) : pour les articles longs (au moins 500 mots) qui ont un embedding chez Impresso, les passages autour des mots cherchés (2 au plus, 400 caractères de contexte) sont encodés avec `tools.embed_text` ; le score devient le meilleur cosinus entre l'article entier et son meilleur passage. Au plus `articles_longs_max` articles (défaut 50, les mieux classés) ; leur lecture compte dans le quota (sauf cache). Rapport dans `par_passage` (articles longs, réévalués, lus). Corrige le cas des sommaires et chroniques qui traitent du sujet en un paragraphe (*Die Tat*, *Confédéré*, pages NZZ).
@@ -94,6 +99,11 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.13 — 2026-11-07 (development)
+
+- **`impresso_similaires` description rewritten**: the two modes (meaning only, hybrid), passage ranking, the `sans_embedding` list and a **Limits** section (non-embedded articles, words garbled by OCR, filtered queries always returning results, long articles, repeated dispatches, duration).
+- **Reference test set `tests/bir_hakeim.py`**: replays the hybrid search on the Bir Hakeim prisoners (June–July 1942) and gives the rank of the seven known articles. Exit code 1 if the reference results of 7 Nov 2026 degrade. Calls the API (limited quota).
 
 ## 1.0.12 — 2026-11-07 (development)
 

@@ -65,6 +65,7 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | `install.bat`, `install.sh` | install into an isolated `.venv` environment |
 | `requirements.txt` | dependencies (including `impresso-py` pinned to a commit) |
 | `tests/verifier.py` | server check that uses no quota |
+| `tests/bir_hakeim.py` | reference test set for semantic search (calls the API, limited quota) |
 | `exemples/` | MCP client configurations to adapt |
 | `releases/` | GitHub release notes, one file per version |
 | `inspector/` | **modified build** of MCP Inspector 2.13.0 ([details](inspector/README.md)) |
