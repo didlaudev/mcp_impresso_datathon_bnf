@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.17 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.18 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.17 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.18 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3050,9 +3050,12 @@ def impresso_entites(
       chaque exemple, les formes lues dans le texte (« René Guisan »,
       « général Guisan ») et un verdict : 'confirme' (prénom de la personne lu),
       'autre_prenom' (autre prénom lu : homonyme probable), 'nom_avec_titre'
-      (« général Guisan », « M. Guisan » : à juger selon le titre),
-      'nom_seul' (indécidable), 'non_trouve' ; avec l'âge de la personne à la
-      date de l'article. Synthèse des verdicts dans exemples.verdicts.
+      (« général Guisan », « Guisan, président » : à juger selon le titre),
+      'initiale_compatible' (« H. Guisan »), 'nom_seul' (indécidable),
+      'non_trouve' ; prénoms cherchés AVANT le nom ; une initiale différente
+      (« L. Guisan ») compte comme autre prénom. Avec l'âge de la personne à la
+      date de l'article (avant la naissance = homonyme certain). Synthèse des
+      verdicts dans exemples.verdicts.
     - comptage : le nombre d'articles de l'entité (index des entités d'Impresso)
       peut dépasser celui que la recherche atteint (Guisan : 13 560 contre
       10 979, toutes facettes concordantes) ; la réponse donne les deux.
@@ -3152,27 +3155,39 @@ def impresso_entites(
                     v = (a.get("verification") or {}).get("verdict")
                     if v:
                         verdicts[v] = verdicts.get(v, 0) + 1
+                avant = sum(1 for a in articles
+                            if (a.get("verification") or {}).get("remarque", "").startswith("avant la naissance"))
                 sortie["exemples"]["verdicts"] = verdicts
+                if avant:
+                    sortie["exemples"]["avant_la_naissance"] = avant
     return sortie
 
 
 _TITRES = {"m", "mm", "monsieur", "messieurs", "mme", "madame", "mlle", "dr", "docteur", "general",
            "colonel", "commandant", "capitaine", "lieutenant", "major", "marechal", "president",
-           "conseiller", "federal", "herr", "frau", "oberst", "oberstkorpskommandant", "korpskommandant",
-           "divisionar", "oberstdivisionar", "le", "la", "du", "de", "des", "von", "der", "und", "et",
-           "feu", "sieur", "abbe", "pasteur", "professeur", "prof", "syndic", "juge", "ingenieur"}
+           "presid", "prisid", "pres", "conseiller", "federal", "herr", "frau", "oberst",
+           "oberstkorpskommandant", "korpskommandant", "divisionar", "oberstdivisionar", "divisionnaire",
+           "le", "la", "les", "du", "de", "des", "von", "der", "die", "und", "et", "feu", "sieur", "abbe",
+           "pasteur", "professeur", "prof", "syndic", "juge", "ingenieur", "greffier", "assesseur",
+           "secretaire", "notaire", "avocat", "municipal", "depute", "general", "gen", "col", "cdt",
+           "chef", "fils", "pere", "veuve", "vve", "freres", "cie", "ancien", "lieut", "cap", "maj"}
 
 
 def _verifier_formes(articles: list[dict], eid: str, libelle: str, naissance: str | None,
                      deces: str | None = None) -> None:
     """v1.0.17 — Homonymes : lit chaque article (cache ou quota) et regarde les
-    formes sous lesquelles l'entité est citée. Ajoute à chaque article
-    « verification » : formes lues, verdict, âge à la date de l'article."""
+    formes sous lesquelles la personne est citée. Ajoute à chaque article
+    « verification » : formes lues, verdict, âge à la date de l'article.
+    v1.0.18 : seules les formes qui contiennent le NOM sont gardées ; les
+    prénoms sont cherchés AVANT le nom (les mots qui suivent ne servent qu'à
+    repérer un titre) ; initiales comparées aux prénoms ; avant la naissance =
+    homonyme certain."""
     def mots_ordonnes(x: str) -> list[str]:
         return re.findall(r"\w+", _normalise(x or ""))
     mots_libelle = mots_ordonnes(libelle)
     nom = mots_libelle[-1] if mots_libelle else ""
     prenoms = set(mots_libelle[:-1])
+    initiales = {p[0] for p in prenoms if p}
     futures = {a["id"]: _telecharger(a["id"]) for a in articles if a.get("id")}
     wait(list(futures.values()), timeout=max(5.0, BUDGET_S - 5))
     for a in articles:
@@ -3181,9 +3196,11 @@ def _verifier_formes(articles: list[dict], eid: str, libelle: str, naissance: st
             try:
                 age = (dt.date.fromisoformat(a["date"]) - dt.date.fromisoformat(naissance)).days // 365
                 v["age_a_la_date"] = age
-                if age < 16:
+                if a["date"] < naissance:
+                    v["remarque"] = "avant la naissance : homonyme certain"
+                elif age < 16:
                     v["remarque"] = "enfant à cette date : homonyme probable"
-                if deces and a["date"] > deces:
+                elif deces and a["date"] > deces:
                     v["remarque"] = "après le décès : mention posthume (ou homonyme)"
             except ValueError:
                 pass
@@ -3195,39 +3212,45 @@ def _verifier_formes(articles: list[dict], eid: str, libelle: str, naissance: st
         brut, _ = f.result()
         formes = []
         for m in _mentions_article(brut):
-            if m["type"] != "personnes":
-                continue
-            mots_m = mots_ordonnes(m["forme"])
-            if m.get("id") == eid or (nom and nom in mots_m):
-                if m["forme"] not in formes:
-                    formes.append(m["forme"])
-        if not formes:  # mention non reconnue : chercher le nom dans le texte
+            if m["type"] == "personnes" and nom and nom in mots_ordonnes(m["forme"]) and m["forme"] not in formes:
+                formes.append(m["forme"])
+        if not formes and nom:  # mention non reconnue : chercher le nom dans le texte
             texte = (brut.get("text") or {}).get("content") or ""
-            for x in re.finditer(r"((?:[A-ZÉÈÀ][\w.'-]+\s+){0,2})" + re.escape(libelle.split()[-1]) + r"\b", texte):
+            for x in re.finditer(r"(?:[A-ZÉÈÀ][\w.'-]*\s+){0,2}" + re.escape(libelle.split()[-1]) + r"\b(?:,?\s+\w+\.?)?",
+                                 texte):
                 forme = (x.group(0) or "").strip()
                 if forme and forme not in formes:
                     formes.append(forme)
                 if len(formes) >= 5:
                     break
-        verdicts = []
+        verdicts, autres = [], set()
         for forme in formes:
-            mots_f = [w for w in mots_ordonnes(forme) if w != nom]
-            if prenoms & set(mots_f):
+            mots_f = mots_ordonnes(re.sub(r"\b[LlDd]['’]", " ", forme))  # « L’ingénieur » : article élidé
+            if nom not in mots_f:
+                continue
+            i = mots_f.index(nom)
+            avant, apres = mots_f[:i], mots_f[i + 1:i + 3]
+            noms_avant = [w for w in avant if w not in _TITRES]
+            if prenoms & set(noms_avant):
                 verdicts.append("confirme")
-            elif any(w not in _TITRES and len(w) > 1 for w in mots_f):
+            elif [w for w in noms_avant if len(w) > 1]:
                 verdicts.append("autre_prenom")
-            elif any(w in _TITRES for w in mots_f):
+                autres |= {w for w in noms_avant if len(w) > 1}
+            elif noms_avant:  # initiales seules
+                if set(noms_avant) <= initiales:
+                    verdicts.append("initiale_compatible")
+                else:
+                    verdicts.append("autre_prenom")
+                    autres |= {w.upper() + "." for w in noms_avant}
+            elif any(w in _TITRES for w in avant + apres):
                 verdicts.append("nom_avec_titre")
             else:
                 verdicts.append("nom_seul")
         v["formes_lues"] = formes[:8]
-        v["verdict"] = ("confirme" if "confirme" in verdicts else
-                        "autre_prenom" if "autre_prenom" in verdicts else
-                        "nom_avec_titre" if "nom_avec_titre" in verdicts else
-                        "nom_seul" if verdicts else "non_trouve")
-        if v["verdict"] == "autre_prenom":
-            v["autres_prenoms"] = sorted({w for f_ in formes for w in mots_ordonnes(f_)
-                                         if w != nom and w not in prenoms and w not in _TITRES and len(w) > 1})
+        ordre = ["confirme", "autre_prenom", "initiale_compatible", "nom_avec_titre", "nom_seul"]
+        v["verdict"] = next((x for x in ordre if x in verdicts), "non_trouve")
+        if autres:
+            v["autres_prenoms"] = sorted(autres)
         a["verification"] = v
 
 

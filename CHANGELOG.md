@@ -2,6 +2,15 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.18 — 2026-11-07 (développement)
+
+- **`impresso_entites`, vérification des homonymes corrigée** après le test réel (10 exemples de 1822–1825, 5 faux `confirme`) :
+  - seules les formes qui contiennent le **nom** sont gardées (« Henri Court » ou « Isaac-Henri Ltquin » étaient rattachés à Henri Guisan par le seul prénom commun) ;
+  - les prénoms sont cherchés **avant** le nom ; les mots qui suivent (« Guisan, président », « greffier ») ne servent qu'à repérer un titre ;
+  - **initiales** : « H. Guisan » = `initiale_compatible`, « L. Guisan » = `autre_prenom` ; l'article élidé (« L’ingénieur ») n'est pas pris pour une initiale ;
+  - **avant la naissance** : remarque « homonyme certain » (au lieu de « enfant » avec un âge négatif), et nombre d'exemples concernés dans `exemples.avant_la_naissance` ;
+  - liste des titres et fonctions complétée (greffier, assesseur, notaire, syndic…).
+
 ## 1.0.17 — 2026-11-07 (développement)
 
 - **`impresso_entites`** :
@@ -123,6 +132,15 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.18 — 2026-11-07 (development)
+
+- **`impresso_entites`, namesake check fixed** after the live test (10 examples from 1822–1825, 5 false `confirme`):
+  - only forms containing the **surname** are kept ("Henri Court" or "Isaac-Henri Ltquin" were linked to Henri Guisan by the shared first name alone);
+  - first names are looked for **before** the surname; words after it ("Guisan, président", "greffier") only signal a title;
+  - **initials**: "H. Guisan" = `initiale_compatible`, "L. Guisan" = `autre_prenom`; an elided article ("L’ingénieur") is not taken for an initial;
+  - **before birth**: note "certain namesake" (instead of "child" with a negative age), and the number of such examples in `exemples.avant_la_naissance`;
+  - list of titles and functions extended (greffier, assesseur, notaire, syndic…).
 
 ## 1.0.17 — 2026-11-07 (development)
 
