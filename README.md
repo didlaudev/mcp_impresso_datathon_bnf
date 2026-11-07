@@ -52,7 +52,7 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | [Prompts and resources](docs/en/prompts-and-resources.md) | Guided requests, resources, test examples |
 | [MCP Inspector](docs/en/inspector.md) | Test the server in the browser; modified build included |
 | [Troubleshooting](docs/en/troubleshooting.md) | Common problems and fixes |
-| [Tutorials](tutorial/) | Two case studies as PDF (in French): [Bir Hakeim (June 1942) and the fate of the French prisoners in the press](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf); [Guide: researching Impresso with the MCP server](tutorial/guide-recherche-impresso-bir-hakeim-guisan.pdf) (an event, Bir Hakeim; a person, Henri Guisan) |
+| [Tutorials](tutorial/) | PDF: [Guide: researching Impresso with the MCP server](tutorial/guide-researching-impresso-bir-hakeim-guisan.pdf) (an event, Bir Hakeim; a person, Henri Guisan); case study [Bir Hakeim (June 1942) and the fate of the French prisoners in the press](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) (in French) |
 | [Changelog](CHANGELOG.md) | |
 
 ## Repository contents

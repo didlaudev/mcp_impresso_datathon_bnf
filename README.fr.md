@@ -52,7 +52,7 @@ Pas à pas complet : [docs/fr/demarrage-rapide.md](docs/fr/demarrage-rapide.md).
 | [Prompts et ressources](docs/fr/prompts-et-ressources.md) | Demandes guidées, ressources, exemples de test |
 | [MCP Inspector](docs/fr/inspecteur.md) | Tester le serveur dans le navigateur ; version modifiée incluse |
 | [Dépannage](docs/fr/depannage.md) | Problèmes courants et solutions |
-| [Tutoriels](tutorial/) | Deux études de cas en PDF : [Bir Hakeim (juin 1942) et le sort des prisonniers français dans la presse](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) ; [Guide : mener une recherche sur Impresso](tutorial/guide-recherche-impresso-bir-hakeim-guisan.pdf) (un événement, Bir Hakeim ; une personne, Henri Guisan) |
+| [Tutoriels](tutorial/) | Deux études de cas en PDF : [Bir Hakeim (juin 1942) et le sort des prisonniers français dans la presse](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) ; [Guide : mener une recherche sur Impresso](tutorial/guide-recherche-impresso-bir-hakeim-guisan.pdf) (un événement, Bir Hakeim ; une personne, Henri Guisan ; [version anglaise](tutorial/guide-researching-impresso-bir-hakeim-guisan.pdf)) |
 | [Historique des versions](CHANGELOG.md) | |
 
 ## Contenu du dépôt

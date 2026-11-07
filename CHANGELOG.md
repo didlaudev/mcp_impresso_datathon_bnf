@@ -14,7 +14,7 @@ Version publique. Elle regroupe les versions de développement 1.0.01 à 1.0.19 
 - **`impresso_entites`** : dates de naissance et de décès, mentions antérieures à la naissance écartées, répartition par **décennie**, **vérification des homonymes** (`verifier_formes`), comptage de l'index des entités comparé aux articles accessibles.
 - **`impresso_journaux`** : `couverture` signale l'écart entre la période annoncée et les dates numérisées.
 - **Jeu de test de référence** `tests/bir_hakeim.py` (recherche sémantique, prisonniers de Bir Hakeim, juin–juillet 1942).
-- **Tutoriels** (dossier `tutorial/`, PDF en français) : étude de cas *Bir Hakeim (juin 1942) et le sort des prisonniers français dans la presse d'Impresso*, et *Guide : mener une recherche sur Impresso avec le serveur MCP* (un événement, Bir Hakeim ; une personne, Henri Guisan).
+- **Tutoriels** (dossier `tutorial/`, PDF) : étude de cas *Bir Hakeim (juin 1942) et le sort des prisonniers français dans la presse d'Impresso*, et *Guide : mener une recherche sur Impresso avec le serveur MCP* (un événement, Bir Hakeim ; une personne, Henri Guisan), avec sa version anglaise.
 
 ### Corrections
 - Erreurs HTTP 422 sous Python 3.10 à 3.12 (bug d'`impresso-py`, contourné).
@@ -178,7 +178,7 @@ Public release. It brings together development versions 1.0.01 to 1.0.19 (detail
 - **`impresso_entites`**: birth and death dates, mentions before birth left out, distribution by **decade**, **namesake check** (`verifier_formes`), entity index count compared with reachable articles.
 - **`impresso_journaux`**: `couverture` flags the gap between the announced period and the digitised dates.
 - **Reference test set** `tests/bir_hakeim.py` (semantic search, Bir Hakeim prisoners, June–July 1942).
-- **Tutorials** (`tutorial/` folder, PDF in French): case study on Bir Hakeim (June 1942) and the fate of the French prisoners in the Impresso press, and a guide to researching Impresso with the MCP server (an event, Bir Hakeim; a person, Henri Guisan).
+- **Tutorials** (`tutorial/` folder, PDF): *Guide: researching Impresso with the MCP server* (an event, Bir Hakeim; a person, Henri Guisan), in English and French, and a case study on Bir Hakeim (June 1942) and the fate of the French prisoners in the Impresso press (in French).
 
 ### Fixes
 - HTTP 422 errors on Python 3.10 to 3.12 (`impresso-py` bug, worked around).
