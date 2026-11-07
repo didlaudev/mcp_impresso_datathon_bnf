@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.08 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.09 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -156,7 +156,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.08 | 2026-11-06 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.09 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -2361,9 +2361,11 @@ def _agences(texte: str) -> list[str]:
 
 
 def _sources(texte: str) -> list[str]:
-    """Agences et communiqués officiels cités dans l'extrait (v1.0.08)."""
+    """Agences et communiqués officiels cités dans l'extrait (v1.0.08).
+    v1.0.09 : les mots coupés en fin de ligne (« com- muniqué ») sont recollés."""
+    texte = re.sub(r"(\w)[-­¬]\s+(\w)", r"\1\2", texte or "")
     return _agences(texte) + [nom for nom, motif in _COMMUNIQUES
-                              if re.search(motif, texte or "", re.IGNORECASE)]
+                              if re.search(motif, texte, re.IGNORECASE)]
 
 
 def _noms_journaux() -> dict[str, str]:
@@ -2561,7 +2563,9 @@ def impresso_depeches(
         "synthese": {
             "journaux_qui_reprennent_le_plus": dict(sorted(reprend.items(), key=lambda x: -x[1])[:15]),
             "journaux_premiers_a_publier": dict(sorted(premiers.items(), key=lambda x: -x[1])[:15]),
-            "remarque": "sur les groupes affichés seulement ; les journaux parus le même premier jour comptent tous",
+            "remarque": ("sur les groupes et les reprises AFFICHÉS seulement (augmenter limite et "
+                         "reprises_par_groupe pour une synthèse complète) ; les journaux parus le "
+                         "même premier jour comptent tous"),
         },
         "duree_s": round(time.time() - t0, 1),
     }

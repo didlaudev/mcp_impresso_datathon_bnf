@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.09 — 2026-11-07 (développement)
+
+- **`impresso_depeches`** : les mots coupés en fin de ligne par l'OCR (« com- muniqué », « for- ces armées italiennes ») sont recollés avant la détection des sources (le communiqué italien du 16/06/1942 n'était pas reconnu). La remarque de la synthèse précise qu'elle porte sur les reprises affichées.
+
 ## 1.0.08 — 2026-11-06 (développement)
 
 - **`impresso_depeches`** :
@@ -73,6 +77,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.09 — 2026-11-07 (development)
+
+- **`impresso_depeches`**: words hyphenated at line ends in the OCR ("com- muniqué", "for- ces armées italiennes") are joined before source detection (the Italian communiqué of 16 June 1942 was missed). The summary note states that it covers the reprints shown.
 
 ## 1.0.08 — 2026-11-06 (development)
 
