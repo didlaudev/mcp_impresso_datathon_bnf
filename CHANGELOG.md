@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.0.19 — 2026-11-07 (développement)
+
+- **`impresso_entites`, vérification des homonymes** (test réel 1939–1945) : les grades composés ne sont plus pris pour des prénoms (« colonel commandant de corps Guisan » donnait le prénom « corps » ; ajout de corps, armée, chef de l'armée, brigade, division…) ; une initiale ne compte que si elle s'écrit en majuscule suivie d'un point (« L. Guisan ») — une lettre isolée sans point (« e général », OCR de « le ») est ignorée.
+
 ## 1.0.18 — 2026-11-07 (développement)
 
 - **`impresso_entites`, vérification des homonymes corrigée** après le test réel (10 exemples de 1822–1825, 5 faux `confirme`) :
@@ -132,6 +136,10 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.0.19 — 2026-11-07 (development)
+
+- **`impresso_entites`, namesake check** (live test 1939–1945): compound ranks are no longer taken for first names ("colonel commandant de corps Guisan" gave the first name "corps"; added corps, armée, chef de l'armée, brigade, division…); an initial only counts when written as a capital followed by a full stop ("L. Guisan") — a stray letter without a full stop ("e général", OCR of "le") is ignored.
 
 ## 1.0.18 — 2026-11-07 (development)
 

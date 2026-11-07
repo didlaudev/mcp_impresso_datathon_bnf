@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.0.18 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.0.19 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -157,7 +157,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.0.18 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.0.19 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3170,7 +3170,11 @@ _TITRES = {"m", "mm", "monsieur", "messieurs", "mme", "madame", "mlle", "dr", "d
            "le", "la", "les", "du", "de", "des", "von", "der", "die", "und", "et", "feu", "sieur", "abbe",
            "pasteur", "professeur", "prof", "syndic", "juge", "ingenieur", "greffier", "assesseur",
            "secretaire", "notaire", "avocat", "municipal", "depute", "general", "gen", "col", "cdt",
-           "chef", "fils", "pere", "veuve", "vve", "freres", "cie", "ancien", "lieut", "cap", "maj"}
+           "chef", "fils", "pere", "veuve", "vve", "freres", "cie", "ancien", "lieut", "cap", "maj",
+           # v1.0.19 : grades composés (« colonel commandant de corps », « chef de l'armée »)
+           "corps", "armee", "armees", "en", "brigade", "division", "regiment", "commandement",
+           "general", "generalissime", "suisse", "federaux", "notre", "son", "sa", "ses", "kommandant",
+           "general", "armeekommandant", "oberbefehlshaber"}
 
 
 def _verifier_formes(articles: list[dict], eid: str, libelle: str, naissance: str | None,
@@ -3225,12 +3229,16 @@ def _verifier_formes(articles: list[dict], eid: str, libelle: str, naissance: st
                     break
         verdicts, autres = [], set()
         for forme in formes:
-            mots_f = mots_ordonnes(re.sub(r"\b[LlDd]['’]", " ", forme))  # « L’ingénieur » : article élidé
+            forme_nette = re.sub(r"\b[LlDd]['’]", " ", forme)  # « L’ingénieur » : article élidé
+            mots_f = mots_ordonnes(forme_nette)
             if nom not in mots_f:
                 continue
             i = mots_f.index(nom)
             avant, apres = mots_f[:i], mots_f[i + 1:i + 3]
-            noms_avant = [w for w in avant if w not in _TITRES]
+            # v1.0.19 : une initiale s'écrit en majuscule suivie d'un point (« L. Guisan ») ;
+            # une lettre isolée sans point (« e général », OCR de « le ») est du bruit.
+            vraies_initiales = {x.lower() for x in re.findall(r"\b([A-ZÉÈÀ])\.", forme_nette)}
+            noms_avant = [w for w in avant if w not in _TITRES and (len(w) > 1 or w in vraies_initiales)]
             if prenoms & set(noms_avant):
                 verdicts.append("confirme")
             elif [w for w in noms_avant if len(w) > 1]:
