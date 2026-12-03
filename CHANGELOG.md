@@ -2,6 +2,24 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.02 — 2026-12-03 (développement)
+
+Développement de la **v1.2.0 (images)**. Étape 2 : liens Gallica.
+- **Nouvel outil `impresso_gallica`** (13 outils) : à partir d'une URL IIIF Gallica (aperçu d'image Impresso, page, `info.json`), d'un lien `gallica.bnf.fr/ark:/12148/…` ou d'un ARK seul, donne le **lien permanent** (ARK, à citer), la visionneuse et le zoom à la bonne page, l'image seule (réduite à 800 px et en pleine résolution, si l'URL contient la zone), la page entière, le document, le manifeste IIIF et la notice. Sans quota, sans appel réseau.
+- **`impresso_article`** : bloc `gallica` pour les titres BnF (document, notice, manifeste, et liens de chaque page du fac-similé).
+- `impresso_passages` : le lien `gallica` est calculé par la même fonction (`liens_gallica`) ; sortie inchangée.
+- Guide intégré : citer les titres BnF avec le lien permanent Gallica.
+- Les liens s'ouvrent dans un navigateur. **Le serveur ne télécharge rien depuis Gallica** : constaté le 03/12, Gallica refuse toute requête d'un programme (protection Cloudflare, HTTP 403 « Sorry, you have been blocked »), quels que soient les en-têtes, alors que la même adresse s'affiche dans un navigateur.
+
+## 1.1.01 — 2026-12-03 (développement)
+
+Développement de la **v1.2.0 (images)**. Étape 1 : exploration de l'API images (scripts `exploration/explorer_images.py` et `explorer_images_2.py`, hors dépôt), sans changement du serveur. Constats principaux :
+- classification : seuls `visualContent` et `visualContentType` (20 valeurs) sont remplis ; `technique` et `communicationGoal` sont vides ;
+- recherche par vecteur avec filtres : les filtres sont appliqués **après** la sélection des k plus proches voisins (dates 1939–1945 : 0 résultat pour k = 10, 7 pour 100, 61 pour 500, 110 pour 1000, 184 pour 2000) ;
+- `similar_to_image_id` fonctionne (voisins DINOv2) ; SigLIP2 absent en production ;
+- filtre « une seule » : seule la présence du filtre compte (`true`, `false` ou exclusion donnent le même total) ; `images.find(is_front=True)` d'impresso-py plante (type `isFront`) ;
+- titres BnF : légende et aperçu Gallica, pas de lien vers l'article ; titres suisses : lien vers l'article, ni légende ni aperçu.
+
 ## 1.1.0 — 2026-11-07
 
 Version publique. Elle regroupe les versions de développement 1.0.01 à 1.0.19 (détail ci-dessous) et les finitions de la 1.1.0. Thème : **traitement des textes et embeddings**.

@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.0 — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.02 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -25,6 +25,7 @@ Outils :
   impresso_entites     personnes et lieux reconnus dans le corpus (liens Wikidata)
   impresso_instance    instance utilisée, droits du compte, bascule à chaud
   impresso_depeches    propagation des dépêches : textes repris d'un journal à l'autre
+  impresso_gallica     liens Gallica (ARK, visionneuse, image IIIF) d'une image ou d'une page BnF
 
 Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse
 Ressources : impresso://guide, impresso://journaux, impresso://quota,
@@ -157,7 +158,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.0 | 2026-11-07 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.02 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -1126,9 +1127,93 @@ def _image(bls: list[dict]) -> str | None:
     return f"{bls[0]['iiif']}/{x0},{y0},{x1 - x0},{y1 - y0}/max/0/default.jpg"
 
 
+# --------------------------------------------------------------------------
+# Liens Gallica (v1.1.02). Calculés localement à partir d'une URL IIIF, d'un lien
+# Gallica ou d'un ARK, SANS appel à Gallica : Gallica refuse les programmes
+# (protection Cloudflare, HTTP 403), mais ces liens s'ouvrent dans un navigateur.
+
+GALLICA = "https://gallica.bnf.fr"
+_RE_ARK = re.compile(r"ark:/12148/([a-z0-9]+)", re.I)
+_RE_ARK_SEUL = re.compile(r"(?:bpt6k|btv1b|cb)[a-z0-9]{5,}", re.I)
+_RE_VUE = re.compile(r"^/f(\d+)")      # « /f1/… », « /f12.item »
+_RE_ZONE = re.compile(r"^/f\d+/(\d+,\d+,\d+,\d+)/")
+
+
+def liens_gallica(source: str | None, vue: int | str | None = None) -> dict | None:
+    """Liens Gallica tirés d'une URL IIIF (image, page, info.json), d'un lien
+    gallica.bnf.fr/ark:/12148/… ou d'un identifiant ARK seul (bpt6k…).
+
+    `vue` (numéro de vue, en général la page) remplace celle de l'URL.
+    Renvoie None si la source n'est pas un document Gallica (titres suisses et
+    luxembourgeois : aperçu « not-allowed.png »).
+    """
+    s = (source or "").strip()
+    m = _RE_ARK.search(s)
+    if m:
+        ident, reste = m.group(1), s[m.end():]
+    elif _RE_ARK_SEUL.fullmatch(s):
+        ident, reste = s, ""
+    else:
+        return None
+    mv = _RE_VUE.match(reste)
+    if vue is None and mv:
+        vue = mv.group(1)
+    mz = _RE_ZONE.match(reste) if "/iiif/" in s else None
+    ark = f"ark:/12148/{ident}"
+    doc = f"{GALLICA}/{ark}"
+    iiif = f"{GALLICA}/iiif/{ark}"
+    liens: dict = {"ark": ark}
+    if vue is not None:
+        v = int(vue)
+        liens.update({
+            "vue": v,
+            "lien_permanent": f"{doc}/f{v}",
+            "visionneuse": f"{doc}/f{v}.item",
+            "zoom": f"{doc}/f{v}.item.zoom",
+        })
+        if mz:
+            zone = mz.group(1)
+            liens.update({
+                "zone": zone,
+                "image": f"{iiif}/f{v}/{zone}/!800,800/0/default.jpg",
+                "image_pleine_resolution": f"{iiif}/f{v}/{zone}/max/0/default.jpg",
+            })
+        liens["page_entiere"] = f"{iiif}/f{v}/full/!1000,1000/0/default.jpg"
+    else:
+        liens["lien_permanent"] = doc
+    liens.update({
+        "document": doc,
+        "manifeste_iiif": f"{iiif}/manifest.json",
+        "notice": f"{GALLICA}/services/OAIRecord?ark={ident}",
+    })
+    return liens
+
+
 def _gallica(bls: list[dict]) -> str | None:
-    m = re.search(r"(ark:/12148/[^/]+)/f(\d+)", (bls[0].get("iiif") or "")) if bls else None
-    return f"https://gallica.bnf.fr/{m.group(1)}/f{m.group(2)}.item" if m else None
+    """Page Gallica (visionneuse) du premier bloc d'un passage."""
+    liens = liens_gallica(bls[0].get("iiif")) if bls else None
+    return (liens or {}).get("visionneuse")
+
+
+def _gallica_article(d: dict) -> dict | None:
+    """Liens Gallica d'un article BnF : document, notice, et chaque page du fac-similé."""
+    pages, vues = [], set()
+    commun = None
+    for p in ((d.get("facsimile") or {}).get("pages") or []):
+        url = (p.get("iiif") or {}).get("manifestUrl") or ""
+        liens = liens_gallica(url)
+        if not liens or liens.get("vue") in vues:
+            continue
+        vues.add(liens.get("vue"))
+        commun = commun or {k: liens[k] for k in ("ark", "document", "notice", "manifeste_iiif")}
+        pages.append({"page": p.get("number"), "vue": liens.get("vue"),
+                      "lien_permanent": liens.get("lien_permanent"),
+                      "visionneuse": liens.get("visionneuse"),
+                      "page_entiere": liens.get("page_entiere")})
+    if not commun:
+        return None
+    return {**commun, "pages": pages,
+            "note": "liens à ouvrir dans un navigateur ; le lien permanent (ARK) sert à citer"}
 
 
 def _groupe_titre(blocs: list[dict], j: int, pas: int) -> tuple[list[dict], int]:
@@ -2993,9 +3078,37 @@ def impresso_article(id: str, max_caracteres: int = TEXTE_MAX_DEFAUT) -> dict:
     texte = (d.get("text") or {}).get("content") or ""
     out = _resume_article(d)
     out.pop("extrait", None)
+    gallica = _gallica_article(d)           # v1.1.02 : titres BnF
+    if gallica:
+        out["gallica"] = gallica
     out["texte_tronque"] = bool(max_caracteres and len(texte) > max_caracteres)
     out["texte"] = texte[:max_caracteres] if max_caracteres else texte
     return out
+
+
+@protege
+def impresso_gallica(source: str, vue: int | None = None) -> dict:
+    """Liens Gallica (BnF) d'une image, d'une page ou d'un numéro, sans quota ni appel réseau.
+
+    source : URL IIIF Gallica (aperçu d'image Impresso, page, info.json), lien
+    gallica.bnf.fr/ark:/12148/… ou identifiant ARK seul (ex. 'bpt6k567544t').
+    vue : numéro de vue à utiliser (en général la page), si la source n'en a pas.
+
+    Renvoie : lien permanent (ARK, à utiliser pour citer), visionneuse et zoom à la
+    bonne page, image seule réduite et en pleine résolution (si l'URL contient la
+    zone), page entière, document, manifeste IIIF et notice.
+    Les liens s'ouvrent dans un navigateur ; le serveur ne télécharge rien depuis
+    Gallica (qui refuse les programmes). Titres suisses et luxembourgeois : pas de
+    lien Gallica (utiliser le lien Impresso de l'article).
+    """
+    liens = liens_gallica(source, vue)
+    if not liens:
+        return {"erreur": "pas_gallica",
+                "message": ("Source non reconnue comme document Gallica (URL IIIF ou lien "
+                            "gallica.bnf.fr/ark:/12148/…, ou ARK de la forme bpt6k…). Les images "
+                            "des titres suisses et luxembourgeois (aperçu not-allowed.png) n'ont "
+                            "pas d'équivalent sur Gallica.")}
+    return liens
 
 
 @protege
@@ -3397,7 +3510,7 @@ OUTILS = [
     impresso_status, impresso_search, impresso_facet, impresso_passages,
     impresso_entites_articles, impresso_ner, impresso_similaires,
     impresso_article, impresso_journaux, impresso_entites, impresso_instance,
-    impresso_depeches,
+    impresso_depeches, impresso_gallica,
 ]
 def _asynchrone(fn):
     """Exécute l'outil dans un thread : la boucle MCP reste libre et plusieurs
@@ -3476,6 +3589,9 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
 6. **Dépêches reprises** : `impresso_depeches` (même texte dans plusieurs journaux : qui,
    quand, avec quel délai, quelle agence). Sans quota.
 7. **Citer** : chaque passage donne le lien Impresso et l'image du fac-similé (IIIF).
+   Titres BnF : `impresso_article` donne aussi les liens Gallica de chaque page, et
+   `impresso_gallica` transforme une URL IIIF ou un ARK en lien permanent (à citer),
+   visionneuse et image. Liens à ouvrir dans un navigateur : Gallica refuse les programmes.
 
 ## Ressources et prompts
 - Ressources fixes : impresso://guide, impresso://journaux, impresso://quota,
