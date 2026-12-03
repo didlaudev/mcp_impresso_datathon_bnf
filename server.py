@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.02 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.03 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -26,6 +26,8 @@ Outils :
   impresso_instance    instance utilisée, droits du compte, bascule à chaud
   impresso_depeches    propagation des dépêches : textes repris d'un journal à l'autre
   impresso_gallica     liens Gallica (ARK, visionneuse, image IIIF) d'une image ou d'une page BnF
+  impresso_images      images de presse : légende, type (portrait, carte…), journal, date,
+                       une, numéro ; répartitions ; liens Gallica (titres BnF)
 
 Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse
 Ressources : impresso://guide, impresso://journaux, impresso://quota,
@@ -158,7 +160,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.02 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.03 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3111,6 +3113,306 @@ def impresso_gallica(source: str, vue: int | None = None) -> dict:
     return liens
 
 
+# --------------------------------------------------------------------------
+# Images (v1.1.03). Appels HTTP directs : impresso-py n'expose ni les facettes
+# images, ni un filtre « une » utilisable (images.find(is_front=True) plante).
+# Constats de l'exploration (03/12/2026) : seuls deux niveaux de classification
+# sont remplis (image / non-image, et le type d'image) ; titres BnF = légende +
+# aperçu Gallica, sans lien vers l'article ; titres suisses = lien vers l'article,
+# ni légende ni aperçu ; le filtre « une » ne sait que restreindre à la une.
+
+TYPES_IMAGE = {   # code de l'API -> libellé français
+    "human_rep_scene": "scène (personnages)",
+    "human_rep_portrait": "portrait",
+    "human_rep_fashion_visual": "mode",
+    "scenery_landscape": "paysage",
+    "caricature_humoristic_drawing": "caricature ou dessin humoristique",
+    "comic_strip": "bande dessinée",
+    "illustrated_story": "histoire illustrée",
+    "game": "jeu",
+    "graph": "graphique",
+    "technical_drawing": "dessin technique",
+    "map_geopolitical": "carte géopolitique",
+    "map_physical_or_roadmap": "carte physique ou routière",
+    "map_plan": "plan",
+    "map_weather": "carte météo",
+    "map_geological": "carte géologique",
+    "weather_infographic": "infographie météo",
+    "non_figurative_visual_content": "contenu non figuratif",
+    "object": "objet",
+    "ornament_illustrated_title": "ornement ou titre illustré",
+    "other": "autre",
+}
+LIBELLES_IMAGE = {   # libellé anglais renvoyé par l'API -> code
+    "Human Representation - Scene": "human_rep_scene",
+    "Human Representation - Portrait": "human_rep_portrait",
+    "Human Representation - Fashion Visual": "human_rep_fashion_visual",
+    "Scenery or Landscape": "scenery_landscape",
+    "Caricature or Humoristic Drawing": "caricature_humoristic_drawing",
+    "Comic Strip": "comic_strip", "Illustrated Story": "illustrated_story", "Game": "game",
+    "Graph": "graph", "Technical Drawing": "technical_drawing",
+    "Map - Geopolitical": "map_geopolitical", "Map - Physical or Roadmap": "map_physical_or_roadmap",
+    "Map - Plan": "map_plan", "Map - Weather": "map_weather", "Map - Geological": "map_geological",
+    "Weather Infographic": "weather_infographic",
+    "Non-Figurative Visual Content": "non_figurative_visual_content",
+    "Object": "object", "Ornament or Illustrated Title": "ornament_illustrated_title",
+    "Other": "other",
+}
+_ALIAS_IMAGE = {   # mots français acceptés -> code(s)
+    "scene": ["human_rep_scene"], "personnages": ["human_rep_scene"],
+    "portrait": ["human_rep_portrait"], "portraits": ["human_rep_portrait"],
+    "mode": ["human_rep_fashion_visual"], "paysage": ["scenery_landscape"],
+    "paysages": ["scenery_landscape"], "caricature": ["caricature_humoristic_drawing"],
+    "dessin_humoristique": ["caricature_humoristic_drawing"],
+    "bande_dessinee": ["comic_strip"], "bd": ["comic_strip"],
+    "histoire_illustree": ["illustrated_story"], "jeu": ["game"], "graphique": ["graph"],
+    "dessin_technique": ["technical_drawing"],
+    "carte": ["map_geopolitical", "map_physical_or_roadmap", "map_plan", "map_weather",
+              "map_geological"],
+    "cartes": ["map_geopolitical", "map_physical_or_roadmap", "map_plan", "map_weather",
+               "map_geological"],
+    "carte_geopolitique": ["map_geopolitical"], "carte_physique": ["map_physical_or_roadmap"],
+    "carte_routiere": ["map_physical_or_roadmap"], "plan": ["map_plan"],
+    "carte_meteo": ["map_weather"], "carte_geologique": ["map_geological"],
+    "meteo": ["map_weather", "weather_infographic"],
+    "infographie_meteo": ["weather_infographic"], "non_figuratif": ["non_figurative_visual_content"],
+    "objet": ["object"], "ornement": ["ornament_illustrated_title"],
+    "titre_illustre": ["ornament_illustrated_title"], "autre": ["other"],
+}
+_FACETTES_IMAGE = {"type": ("imageContentType", 20, "-count"),
+                   "journal": ("newspaper", 100, "-count"),
+                   "annee": ("year", 400, "value"),
+                   "image": ("imageVisualContent", 2, "-count")}
+
+
+def _cle_type(v: str) -> str:
+    v = unicodedata.normalize("NFD", v.strip().lower())
+    v = "".join(c for c in v if unicodedata.category(c) != "Mn")
+    return re.sub(r"[\s\-']+", "_", v)
+
+
+def _types_image(valeur: str | list[str] | None) -> list[str]:
+    """'carte' -> 5 codes de cartes ; 'portrait, caricature' -> 2 codes ;
+    accepte aussi les codes de l'API et les libellés anglais. Lève ValueError sinon."""
+    if not valeur:
+        return []
+    vals = valeur.split(",") if isinstance(valeur, str) else list(valeur)
+    codes: list[str] = []
+    inconnus = []
+    for v in vals:
+        v = (v or "").strip()
+        if not v:
+            continue
+        cle = _cle_type(v)
+        trouve = (_ALIAS_IMAGE.get(cle) or ([cle] if cle in TYPES_IMAGE else None)
+                  or ([LIBELLES_IMAGE[v]] if v in LIBELLES_IMAGE else None))
+        if not trouve:
+            inconnus.append(v)
+            continue
+        codes += [c for c in trouve if c not in codes]
+    if inconnus:
+        raise ValueError(
+            f"type_image inconnu : {', '.join(inconnus)}. Valeurs possibles : "
+            + ", ".join(sorted(k for k in _ALIAS_IMAGE)) + " ; ou un code : "
+            + ", ".join(TYPES_IMAGE))
+    return codes
+
+
+def _filtres_images(termes: list[str], types: list[str], images_seulement: bool,
+                    date_debut, date_fin, journal_id, une, numero,
+                    pour_facette: bool) -> str | None:
+    """Filtres encodés comme le fait impresso-py (protobuf base64)."""
+    from impresso.api_models import Filter, Q, QItem
+    from impresso.util.filters import filters_as_protobuf
+
+    def f(type_, valeurs, contexte="include"):
+        return Filter(type=type_, q=[QItem(v) for v in valeurs], context=contexte,
+                      daterange=None, uids=None)
+
+    filtres = []
+    # Légende : paramètre « term » de /images (expressions entre guillemets possibles) ;
+    # filtre « title » pour les variantes et pour les facettes (qui ignorent « term »).
+    if termes and (pour_facette or len(termes) > 1):
+        filtres.append(f("title", termes))
+    if types:
+        filtres.append(f("image_content_type", types))
+    if images_seulement:
+        filtres.append(f("image_visual_content", ["not_image"], "exclude"))
+    plage = _dates(date_debut, date_fin)
+    if plage is not None:
+        filtres.append(Filter(type="daterange", q=Q(DateRange._as_filter_value(plage)),
+                              context="include", daterange=None, uids=None))
+    journaux = [j.strip() for j in (journal_id.split(",") if isinstance(journal_id, str)
+                                    else journal_id or []) if j and j.strip()]
+    if journaux:
+        filtres.append(f("newspaper", journaux))
+    if une:
+        filtres.append(f("is_front", ["true"]))
+    if numero:
+        filtres.append(f("issue", [numero.strip()]))
+    return filters_as_protobuf(filtres)
+
+
+def _images_http(chemin: str, params: dict, timeout: float = 60) -> dict:
+    """GET direct sur l'API (images, facettes images), avec renouvellement du jeton."""
+    import httpx
+    from impresso_auth import lire_jeton
+
+    def appel():
+        jeton, _ = lire_jeton()
+        return httpx.get(f"{api_url()}{chemin}", params=params,
+                         headers={"Authorization": f"Bearer {jeton}"}, timeout=timeout)
+
+    r = appel()
+    noter_ratelimit(r)
+    if r.status_code == 401 and forcer_renouvellement():
+        r = appel()
+        noter_ratelimit(r)
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code} sur {chemin} : {r.text[:400]}")
+    return r.json()
+
+
+def _image_vue(img: dict) -> dict:
+    """Vue d'une image pour l'assistant : type en français, liens Gallica ou Impresso."""
+    types = img.get("imageTypes") or {}
+    code = LIBELLES_IMAGE.get(types.get("visualContentType"))
+    legende = (img.get("caption") or "").strip()
+    if legende in ("", "Untitled"):
+        legende = None
+    elif legende == "[REDACTED]":
+        legende = "(masquée : droits)"
+    apercu = img.get("previewUrl") or ""
+    gallica = liens_gallica(apercu)
+    vue = {
+        "id": img.get("id"),
+        "date": str(img.get("date") or "")[:10] or None,
+        "journal": (img.get("mediaSourceRef") or {}).get("name"),
+        "journal_id": (img.get("mediaSourceRef") or {}).get("id"),
+        "page": (img.get("pageNumbers") or [None])[0],
+        "legende": legende,
+        "type": TYPES_IMAGE.get(code) if code else types.get("visualContentType"),
+        "type_code": code,
+    }
+    if types.get("visualContent") == "Not an Image":
+        vue["type"] = "pas une image (classée « non-image »)"
+    if gallica:
+        vue["gallica"] = {k: gallica[k] for k in ("lien_permanent", "visionneuse", "image")
+                          if k in gallica}
+    elif "not-allowed" in apercu:
+        vue["apercu"] = "non visible (droits)"
+    elif apercu:
+        vue["apercu"] = apercu
+    if img.get("contentItemId"):
+        vue["article"] = img["contentItemId"]
+        vue["lien_article"] = _lien_article(img["contentItemId"])
+    elif img.get("issueId"):
+        vue["lien_numero"] = f"{APP}/issue/{img['issueId']}/view"
+    return {k: v for k, v in vue.items() if v is not None}
+
+
+@protege
+def impresso_images(
+    term: str | None = None,
+    variantes: str | list[str] | None = None,
+    type_image: str | list[str] | None = None,
+    date_debut: str | None = None,
+    date_fin: str | None = None,
+    journal_id: str | list[str] | None = None,
+    une: bool | None = None,
+    numero: str | None = None,
+    images_seulement: bool = True,
+    repartition: Literal["type", "journal", "annee", "image"] | None = None,
+    order_by: Literal["date", "-date"] | None = None,
+    limite: int = 10,
+    offset: int = 0,
+) -> dict:
+    """Recherche d'images de presse (photos, dessins, cartes…) — sans quota.
+
+    - term : mot ou expression cherché dans la LÉGENDE ('tirailleurs',
+      '"tirailleurs sénégalais"' entre guillemets pour l'expression exacte).
+      variantes : autres graphies, combinées en OU (ex. ["Hakeim", "Hacheim"]).
+    - type_image : 'portrait', 'scene' (personnages), 'carte' (toutes les cartes),
+      'carte_geopolitique', 'caricature', 'paysage', 'bande_dessinee', 'graphique',
+      'plan', 'meteo', 'objet', 'ornement', 'mode', 'jeu'… (plusieurs = OU) ; les
+      codes de l'API (ex. 'map_geopolitical') sont aussi acceptés.
+    - date_debut / date_fin : 'AAAA-MM-JJ' ; journal_id : 'lematin', 'GDL'… (OU) ;
+      une : True = images de la une seulement ; numero : identifiant d'un numéro
+      (ex. 'lematin-1905-03-15-a') = toutes ses images.
+    - images_seulement (défaut True) : écarte les éléments classés « non-image ».
+    - repartition : 'type', 'journal', 'annee' ou 'image' = comptage des images
+      correspondantes (avec limite=0 pour n'avoir que le comptage).
+    - order_by : 'date' ou '-date' ; limite : 0 à 100 ; offset : pagination.
+
+    Ce qu'il faut savoir :
+    - Titres BnF (Le Matin, Le Petit Parisien, L'Œuvre, Excelsior, L'Ouest-Éclair…) :
+      légende OCR et liens Gallica (lien permanent à citer, image seule) à ouvrir
+      dans un navigateur, mais pas de lien vers l'article.
+    - Titres suisses et luxembourgeois : pas de légende ni d'aperçu (droits), mais
+      lien vers l'article Impresso qui contient l'image. Une recherche par légende
+      ne trouve donc que des images BnF.
+    - Légendes OCR : prévoir des variantes ; « Untitled » = sans légende.
+    - La classification est automatique (approximative). Les recherches d'images
+      ne lisent aucun texte d'article : pas de quota.
+    """
+    from urllib.parse import quote
+    termes = _variantes(term, variantes)
+    try:
+        types = _types_image(type_image)
+    except ValueError as e:
+        return {"erreur": "type_image", "message": str(e)}
+    notes = []
+    if une is False:
+        notes.append("une=False ignoré : l'API ne sait filtrer que les images de la une (une=True).")
+        une = None
+    limite = max(0, min(int(limite or 0), 100))
+    sortie: dict = {}
+    if limite or not repartition:
+        params = {"limit": max(limite, 1), "offset": max(0, offset)}
+        pb = _filtres_images(termes, types, images_seulement, date_debut, date_fin,
+                             journal_id, une, numero, pour_facette=False)
+        if pb:
+            params["filters"] = pb
+        if len(termes) == 1:
+            params["term"] = termes[0]
+        if order_by:
+            params["order_by"] = order_by
+        rep = _images_http("/images", params)
+        pag = rep.get("pagination") or {}
+        images = [_image_vue(i) for i in (rep.get("data") or [])][:limite]
+        sortie.update({
+            "total": pag.get("total"), "offset": pag.get("offset", offset),
+            "taille_page": len(images),
+            "lien_recherche": f"{APP}/images" + (f"?q={quote(termes[0])}" if len(termes) == 1 else ""),
+            "images": images,
+        })
+        if images:
+            sortie["visibles_sur_gallica"] = sum(1 for i in images if "gallica" in i)
+    if repartition:
+        fid, lim, tri = _FACETTES_IMAGE[repartition]
+        params = {"limit": lim, "order_by": tri}
+        pb = _filtres_images(termes, types, images_seulement and repartition != "image",
+                             date_debut, date_fin, journal_id, une, numero, pour_facette=True)
+        if pb:
+            params["filters"] = pb
+        rep = _images_http(f"/search-facets/images/{fid}", params)
+        valeurs = []
+        for b in rep.get("data") or []:
+            v = {"valeur": b.get("value"), "nombre": b.get("count")}
+            if repartition == "type":
+                v["libelle"] = TYPES_IMAGE.get(b.get("value"), b.get("label"))
+            elif b.get("label") and b.get("label") != b.get("value"):
+                v["libelle"] = b.get("label")
+            valeurs.append(v)
+        sortie["repartition"] = {"par": repartition, "valeurs": valeurs,
+                                 "nombre_de_valeurs": (rep.get("pagination") or {}).get("total")}
+        if "total" not in sortie and repartition in ("journal", "image"):
+            sortie["total"] = sum(v["nombre"] or 0 for v in valeurs)
+    if notes:
+        sortie["notes"] = notes
+    return sortie
+
+
 @protege
 def impresso_journaux(
     term: str | None = None,
@@ -3510,7 +3812,7 @@ OUTILS = [
     impresso_status, impresso_search, impresso_facet, impresso_passages,
     impresso_entites_articles, impresso_ner, impresso_similaires,
     impresso_article, impresso_journaux, impresso_entites, impresso_instance,
-    impresso_depeches, impresso_gallica,
+    impresso_depeches, impresso_gallica, impresso_images,
 ]
 def _asynchrone(fn):
     """Exécute l'outil dans un thread : la boucle MCP reste libre et plusieurs
@@ -3592,6 +3894,12 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
    Titres BnF : `impresso_article` donne aussi les liens Gallica de chaque page, et
    `impresso_gallica` transforme une URL IIIF ou un ARK en lien permanent (à citer),
    visionneuse et image. Liens à ouvrir dans un navigateur : Gallica refuse les programmes.
+8. **Images** : `impresso_images` (sans quota) — légende (`term`, `variantes`), type
+   (`type_image` : portrait, scene, carte, caricature, paysage…), journal, dates, une,
+   numéro ; `repartition` (type, journal, annee) pour compter. Titres BnF : légende +
+   liens Gallica, pas de lien vers l'article. Titres suisses et luxembourgeois : ni
+   légende ni aperçu (droits), mais lien vers l'article : une recherche par légende ne
+   trouve que des images BnF. Toujours donner le lien permanent Gallica des images citées.
 
 ## Ressources et prompts
 - Ressources fixes : impresso://guide, impresso://journaux, impresso://quota,

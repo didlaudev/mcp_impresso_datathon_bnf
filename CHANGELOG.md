@@ -2,6 +2,18 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.03 — 2026-12-03 (développement)
+
+Développement de la **v1.2.0 (images)**. Étape 3 : recherche d'images.
+- **Nouvel outil `impresso_images`** (14 outils), sans quota :
+  - recherche dans les **légendes** (`term`, expression exacte entre guillemets, `variantes` en OU) ;
+  - **type d'image** en français (`type_image` : portrait, scene, carte — toutes les cartes —, carte_geopolitique, caricature, paysage, bande_dessinee, graphique, plan, meteo, objet, ornement, mode, jeu…) ou par code de l'API ; message clair si le type est inconnu ;
+  - journal(aux), dates, **une** (`une=True` seulement : l'API ne sait pas exclure la une), **numéro** (toutes les images d'un numéro), `images_seulement` (écarte les éléments classés « non-image », par défaut) ;
+  - **répartitions** (`repartition` : type, journal, annee, image), seules avec `limite=0` ;
+  - pour chaque image : date, journal, page, légende (« Untitled » → absente, `[REDACTED]` → masquée), type en français ; **titres BnF** : lien permanent Gallica, visionneuse et image seule ; **titres suisses et luxembourgeois** : lien vers l'article Impresso qui contient l'image (pas d'aperçu : droits).
+- Appels HTTP directs (`/images`, `/search-facets/images/...`) : impresso-py n'expose pas les facettes images et son filtre `is_front` plante.
+- Guide intégré : rubrique « Images ».
+
 ## 1.1.02 — 2026-12-03 (développement)
 
 Développement de la **v1.2.0 (images)**. Étape 2 : liens Gallica.
