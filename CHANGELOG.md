@@ -2,6 +2,18 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.05 — 2026-12-03 (développement)
+
+Développement de la **v1.2.0 (images)**. Étape 4 : images semblables.
+- **Nouvel outil `impresso_images_similaires`** (15 outils), sans quota :
+  - trois sources : une **description** (`texte`), une **image du corpus** (`image_id`) ou une **image personnelle** (`fichier`, sur l'ordinateur du serveur : jpg, png… 10 Mo au plus) ;
+  - deux modes : **`sujet`** (OpenCLIP, défaut : images sur le même sujet) et **`apparence`** (DINOv2, images seulement : même photo reprise ailleurs, recadrée ; `meme_photo_probable` au-delà d'un cosinus de 0,92) ;
+  - mêmes filtres qu'`impresso_images` (mots de la légende, type, dates, journaux, une) ;
+  - **cosinus réel** de chaque image (l'API ne renvoie pas de score) et liens Gallica / lien vers l'article.
+- **Contournement du filtrage tardif de l'API** (constaté le 03/12 : les filtres sont appliqués après la sélection des plus proches voisins de tout le corpus) : si les filtres laissent au plus 1000 images (`MCP_IMAGES_EXHAUSTIF_MAX`), elles sont toutes lues et **classées par le serveur** (résultat exact) ; au-delà, recherche approchée à k croissant (100, 500, 1000 voisins) jusqu'à obtenir assez d'images, avec une note si le résultat reste court.
+- Recherche en **arrière-plan** avec cache, comme `impresso_similaires` : réponse « incomplet » puis relance du même appel.
+- Dans les recherches par vecteur, les éléments classés « non-image » sont écartés par le serveur (et non par le filtre d'exclusion de l'API, peu fiable en combinaison, cf. 1.1.04).
+
 ## 1.1.04 — 2026-12-03 (développement)
 
 - **Correctif `impresso_images`** (test réel de la 1.1.03) : une recherche par légende avec le réglage par défaut (`images_seulement=True`) renvoyait **0 image** — « goumiers » : 0, alors que la répartition par journal en comptait 28. Cause : côté API, le paramètre `term` combiné à un filtre d'exclusion (non-images) vide le résultat. Un mot seul et les variantes passent maintenant par le filtre « légende » (`title`), qui fonctionne avec l'exclusion ; une expression (guillemets ou plusieurs mots) garde `term`, et ne retient alors que les images classées « image ».

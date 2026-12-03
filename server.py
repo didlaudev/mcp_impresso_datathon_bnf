@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.04 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.05 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -28,6 +28,8 @@ Outils :
   impresso_gallica     liens Gallica (ARK, visionneuse, image IIIF) d'une image ou d'une page BnF
   impresso_images      images de presse : légende, type (portrait, carte…), journal, date,
                        une, numéro ; répartitions ; liens Gallica (titres BnF)
+  impresso_images_similaires  images proches d'une description, d'une image du corpus
+                       ou d'une image personnelle (même sujet ou même apparence)
 
 Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse
 Ressources : impresso://guide, impresso://journaux, impresso://quota,
@@ -160,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.04 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.05 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3233,7 +3235,7 @@ def _legende_par_filtre(termes: list[str], pour_facette: bool) -> bool:
 
 def _filtres_images(termes: list[str], types: list[str], images_seulement: bool,
                     date_debut, date_fin, journal_id, une, numero,
-                    pour_facette: bool) -> str | None:
+                    pour_facette: bool, vecteur: str | None = None) -> str | None:
     """Filtres encodés comme le fait impresso-py (protobuf base64)."""
     from impresso.api_models import Filter, Q, QItem
     from impresso.util.filters import filters_as_protobuf
@@ -3269,18 +3271,26 @@ def _filtres_images(termes: list[str], types: list[str], images_seulement: bool,
         filtres.append(f("is_front", ["true"]))
     if numero:
         filtres.append(f("issue", [numero.strip()]))
+    if vecteur:                       # « <modèle>:<base64>:<k> » (k voisins demandés)
+        filtres.append(f("embedding", [vecteur]))
     return filters_as_protobuf(filtres)
 
 
-def _images_http(chemin: str, params: dict, timeout: float = 60) -> dict:
-    """GET direct sur l'API (images, facettes images), avec renouvellement du jeton."""
+def _images_http(chemin: str, params: dict | None = None, timeout: float = 60,
+                 corps: dict | None = None) -> dict:
+    """Appel direct à l'API (images, facettes images ; POST avec `corps` pour le
+    calcul de vecteurs), avec renouvellement du jeton."""
     import httpx
     from impresso_auth import lire_jeton
 
     def appel():
         jeton, _ = lire_jeton()
-        return httpx.get(f"{api_url()}{chemin}", params=params,
-                         headers={"Authorization": f"Bearer {jeton}"}, timeout=timeout)
+        entetes = {"Authorization": f"Bearer {jeton}"}
+        if corps is not None:
+            return httpx.post(f"{api_url()}{chemin}", json=corps, headers=entetes,
+                              timeout=timeout)
+        return httpx.get(f"{api_url()}{chemin}", params=params, headers=entetes,
+                         timeout=timeout)
 
     r = appel()
     noter_ratelimit(r)
@@ -3430,6 +3440,243 @@ def impresso_images(
     if notes:
         sortie["notes"] = notes
     return sortie
+
+
+# --------------------------------------------------------------------------
+# Images semblables (v1.1.05). Constats de l'exploration (03/12/2026) :
+# - l'API applique les filtres APRÈS la sélection des k plus proches voisins :
+#   avec un filtre, k = 10 donne 0 image, k = 100 → 7, 500 → 61, 1000 → 110 ;
+# - une recherche filtrée à k élevé prend 30 s à 3 min la première fois ;
+# - pas de score renvoyé : le serveur calcule le cosinus réel.
+# Stratégie : si le sous-ensemble filtré est petit (≤ IMAGES_EXHAUSTIF_MAX), il est
+# parcouru en entier et classé au cosinus (exact, rapide) ; sinon voisins approchés
+# avec k croissant (IMAGES_K), en arrière-plan avec la réponse « incomplet ».
+
+IMAGES_EXHAUSTIF_MAX = int(os.getenv("MCP_IMAGES_EXHAUSTIF_MAX", "1000"))
+IMAGES_PAGE = 100
+IMAGES_K = (100, 500, 1000)
+IMAGES_FICHIER_MAX = 10 * 1024 * 1024
+IMAGES_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
+SEUIL_MEME_PHOTO = 0.92   # DINOv2 : au-delà, même photo probable (reprise, recadrage)
+
+
+def _vecteur_image_source(texte, image_id, fichier, mode) -> tuple[str, dict]:
+    """Vecteur de la requête et description de la source."""
+    sources = [x for x in (texte, image_id, fichier) if x]
+    if len(sources) != 1:
+        raise ValueError("Donner UNE source : texte (description), image_id (image du corpus) "
+                         "ou fichier (image sur cet ordinateur).")
+    if texte:
+        if mode == "apparence":
+            raise ValueError("mode='apparence' (DINOv2) compare des images entre elles : il ne "
+                             "s'applique pas à un texte. Utiliser mode='sujet'.")
+        emb = _images_http("/tools/embedder/text",
+                           corps={"text": texte, "searchTarget": "multimodal"})["embedding"]
+        return emb, {"texte": texte}
+    if image_id:
+        fiche = _images_http(f"/images/{image_id.strip()}", {"include_embeddings": "true"})
+        prefixe = "dinov2" if mode == "apparence" else "openclip"
+        emb = next((e for e in fiche.get("embeddings") or [] if e.startswith(prefixe)), None)
+        if not emb:
+            raise ValueError(f"L'image {image_id} n'a pas de vecteur {prefixe} chez Impresso.")
+        return emb, {"image": _image_vue(fiche)}
+    chemin = Path(fichier).expanduser()
+    if not chemin.is_file():
+        raise ValueError(f"Fichier introuvable sur l'ordinateur du serveur : {chemin}")
+    if chemin.suffix.lower() not in IMAGES_EXTENSIONS:
+        raise ValueError(f"Format non pris en charge ({chemin.suffix}) : "
+                         + ", ".join(sorted(IMAGES_EXTENSIONS)))
+    if chemin.stat().st_size > IMAGES_FICHIER_MAX:
+        raise ValueError("Image trop lourde (10 Mo au plus) : la réduire avant.")
+    import base64
+    corps = {"bytes": base64.b64encode(chemin.read_bytes()).decode("ascii"),
+             "searchTarget": "image" if mode == "apparence" else "multimodal"}
+    emb = _images_http("/tools/embedder/image", corps=corps, timeout=120)["embedding"]
+    return emb, {"fichier": str(chemin)}
+
+
+def _classer_images(emb: str, images: list[dict], exclure: str | None) -> list[dict]:
+    """Cosinus réel entre la requête et chaque image (même modèle), décroissant.
+    Renvoie des fiches sans vecteurs (pour le cache)."""
+    from impresso.util.embeddings import embedding_to_vector
+    modele = emb.rpartition(":")[0]
+    vq = embedding_to_vector(emb)
+    vus, sortie = set(), []
+    for img in images:
+        if img.get("id") in vus or (exclure and img.get("id") == exclure):
+            continue
+        vus.add(img.get("id"))
+        cos = None
+        for e in img.get("embeddings") or []:
+            if e.rpartition(":")[0] == modele:
+                cos = _cosinus(vq, embedding_to_vector(e))
+                break
+        fiche = {k: v for k, v in img.items() if k != "embeddings"}
+        sortie.append({"fiche": fiche, "cosinus": round(cos, 4) if cos is not None else None})
+    sortie.sort(key=lambda x: -(x["cosinus"] if x["cosinus"] is not None else -2))
+    return sortie
+
+
+def _calcul_images_similaires(emb: str, filtres: dict, avec_filtres: bool, limite: int,
+                              exclure: str | None) -> dict:
+    """Recherche complète (exécutée en arrière-plan, résultat mis en cache)."""
+    pb = _filtres_images(**filtres)
+    # Recherche par vecteur : les non-images sont écartées par le serveur, pas par le
+    # filtre d'exclusion de l'API (combinaisons peu fiables, cf. v1.1.04).
+    seulement = filtres.get("images_seulement")
+    filtres_k = {**filtres, "images_seulement": False}
+
+    def garder(images):
+        if not seulement:
+            return images
+        return [i for i in images
+                if (i.get("imageTypes") or {}).get("visualContent") != "Not an Image"]
+    if avec_filtres:
+        params = {"limit": 1}
+        if pb:
+            params["filters"] = pb
+        sous_ensemble = (_images_http("/images", params).get("pagination") or {}).get("total") or 0
+        if not sous_ensemble:
+            return {"methode": "aucune image ne correspond aux filtres", "sous_ensemble": 0,
+                    "candidats": 0, "classees": []}
+        if sous_ensemble <= IMAGES_EXHAUSTIF_MAX:
+            images = []
+            for off in range(0, sous_ensemble, IMAGES_PAGE):
+                p = {"limit": IMAGES_PAGE, "offset": off, "include_embeddings": "true"}
+                if pb:
+                    p["filters"] = pb
+                images += _images_http("/images", p, timeout=120).get("data") or []
+            return {"methode": (f"exhaustive : les {sous_ensemble} images qui correspondent aux "
+                                "filtres, classées par le serveur au cosinus réel"),
+                    "sous_ensemble": sous_ensemble, "candidats": len(images),
+                    "classees": _classer_images(emb, images, exclure)[:limite]}
+        images, k = [], 0
+        for k in IMAGES_K:
+            pbk = _filtres_images(**filtres_k, vecteur=f"{emb}:{k}")
+            images = garder(_images_http("/images", {"limit": IMAGES_PAGE, "filters": pbk,
+                                                     "include_embeddings": "true"},
+                                         timeout=DELAI_SEMANTIQUE_S).get("data") or [])
+            if len(images) >= limite + (1 if exclure else 0):
+                break
+        return {"methode": (f"voisins approchés : les {k} images les plus proches de tout le corpus, "
+                            f"puis les filtres (Impresso filtre après la recherche) ; sous-ensemble "
+                            f"de {sous_ensemble} images, trop grand pour un parcours complet"),
+                "sous_ensemble": sous_ensemble, "candidats": len(images), "k": k,
+                "classees": _classer_images(emb, images, exclure)[:limite]}
+    k = 2 * limite + 1                 # marge : non-images écartées, image source
+    pbk = _filtres_images(**filtres_k, vecteur=f"{emb}:{k}")
+    images = garder(_images_http("/images", {"limit": min(k, IMAGES_PAGE), "filters": pbk,
+                                             "include_embeddings": "true"},
+                                 timeout=DELAI_SEMANTIQUE_S).get("data") or [])
+    return {"methode": f"voisins approchés dans tout le corpus ({k} demandés)",
+            "candidats": len(images), "k": k,
+            "classees": _classer_images(emb, images, exclure)[:limite]}
+
+
+@protege
+def impresso_images_similaires(
+    texte: str | None = None,
+    image_id: str | None = None,
+    fichier: str | None = None,
+    mode: Literal["sujet", "apparence"] = "sujet",
+    term: str | None = None,
+    variantes: str | list[str] | None = None,
+    type_image: str | list[str] | None = None,
+    date_debut: str | None = None,
+    date_fin: str | None = None,
+    journal_id: str | list[str] | None = None,
+    une: bool | None = None,
+    images_seulement: bool = True,
+    limite: int = 10,
+) -> dict:
+    """Images proches d'une description, d'une image du corpus ou d'une image personnelle.
+
+    Source (une seule) :
+    - texte : description de l'image cherchée ('tirailleurs sénégalais en défilé',
+      'carte du front en Libye'). L'anglais donne souvent de meilleurs résultats.
+    - image_id : identifiant d'une image Impresso (ex. 'lematin-1905-03-15-a-i0115',
+      donné par impresso_images).
+    - fichier : chemin d'une image sur l'ordinateur du serveur (jpg, png… 10 Mo au plus).
+    mode : 'sujet' (OpenCLIP, défaut) = images sur le même sujet ; 'apparence'
+    (DINOv2, images seulement) = images qui se ressemblent visuellement : même photo
+    reprise ailleurs, recadrée, même mise en page.
+
+    Filtres (facultatifs) : term / variantes (mots de la légende), type_image,
+    date_debut / date_fin, journal_id, une, images_seulement — comme impresso_images.
+    limite : 1 à 50 images (défaut 10).
+
+    Fonctionnement : avec des filtres qui laissent au plus 1000 images, toutes sont
+    classées au cosinus réel (résultat exact). Au-delà, recherche approchée : Impresso
+    filtre APRÈS avoir pris les plus proches voisins de tout le corpus, il peut donc
+    en manquer ; resserrer les filtres (période, journal, mots de la légende) pour
+    passer en classement exact. Une recherche longue continue en arrière-plan
+    (« incomplet ») : relancer le MÊME appel 30 à 60 s plus tard. Sans quota.
+
+    Lire le cosinus : texte → image, 0,25 à 0,35 = bonne correspondance (échelle propre
+    à ce modèle) ; image → image en mode sujet, > 0,9 = très proche ; en mode
+    apparence, > 0,92 = même photo probable.
+    """
+    t0 = time.time()
+    limite = max(1, min(int(limite or 10), 50))
+    try:
+        types = _types_image(type_image)
+        emb, source = _vecteur_image_source(texte, image_id, fichier, mode)
+    except ValueError as e:
+        return {"erreur": "parametres", "message": str(e)}
+    notes = []
+    if une is False:
+        notes.append("une=False ignoré : l'API ne sait filtrer que les images de la une (une=True).")
+        une = None
+    termes = _variantes(term, variantes)
+    filtres = dict(termes=termes, types=types, images_seulement=images_seulement,
+                   date_debut=date_debut, date_fin=date_fin, journal_id=journal_id, une=une,
+                   numero=None, pour_facette=True)   # légende toujours par le filtre « title »
+    avec_filtres = bool(termes or types or date_debut or date_fin or journal_id or une)
+    exclure = image_id.strip() if image_id else None
+    cle = _cle("images-similaires-v1.1.05b", emb, json.dumps(filtres, sort_keys=True, default=str),
+               str(limite), str(exclure))
+    resultat = _calcul_lire(cle)
+    depuis_cache = resultat is not None
+    if resultat is None:
+        f, lance = _recherche_semantique(cle, None, calcul=lambda: _calcul_images_similaires(
+            emb, filtres, avec_filtres, limite, exclure))
+        try:
+            resultat = f.result(timeout=max(1.0, BUDGET_S - (time.time() - t0)))
+        except DelaiDepasse:
+            return {"source": source, "mode": mode, "incomplet": True,
+                    "etat": "recherche en cours chez Impresso",
+                    "message": (f"La recherche tourne depuis {round(time.time() - lance)} s (une "
+                                "recherche filtrée sur un grand ensemble prend 30 s à 3 min). Elle "
+                                "continue en arrière-plan : relancer EXACTEMENT le même appel dans "
+                                "30 à 60 s. Pour aller plus vite : resserrer la période, le journal "
+                                "ou ajouter un mot de la légende (classement exact jusqu'à "
+                                f"{IMAGES_EXHAUSTIF_MAX} images)."),
+                    "duree_s": round(time.time() - t0, 1)}
+    images = []
+    for x in resultat.get("classees") or []:
+        vue = _image_vue(x["fiche"])
+        vue["cosinus"] = x.get("cosinus")
+        if mode == "apparence" and (x.get("cosinus") or 0) >= SEUIL_MEME_PHOTO:
+            vue["meme_photo_probable"] = True
+        images.append(vue)
+    sortie = {
+        "source": source,
+        "mode": mode,
+        "modele": emb.rpartition(":")[0],
+        "methode": resultat.get("methode"),
+        "sous_ensemble": resultat.get("sous_ensemble"),
+        "candidats_examines": resultat.get("candidats"),
+        "images": images,
+        "visibles_sur_gallica": sum(1 for i in images if "gallica" in i),
+        "depuis_cache": depuis_cache,
+        "duree_recherche_s": resultat.get("duree_recherche_s"),
+    }
+    if avec_filtres and resultat.get("k") and len(images) < limite:
+        notes.append(f"Seulement {len(images)} image(s) trouvée(s) en recherche approchée : "
+                     "resserrer les filtres pour un classement exact.")
+    if notes:
+        sortie["notes"] = notes
+    return {k: v for k, v in sortie.items() if v is not None}
 
 
 @protege
@@ -3831,7 +4078,7 @@ OUTILS = [
     impresso_status, impresso_search, impresso_facet, impresso_passages,
     impresso_entites_articles, impresso_ner, impresso_similaires,
     impresso_article, impresso_journaux, impresso_entites, impresso_instance,
-    impresso_depeches, impresso_gallica, impresso_images,
+    impresso_depeches, impresso_gallica, impresso_images, impresso_images_similaires,
 ]
 def _asynchrone(fn):
     """Exécute l'outil dans un thread : la boucle MCP reste libre et plusieurs
@@ -3919,6 +4166,13 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
    liens Gallica, pas de lien vers l'article. Titres suisses et luxembourgeois : ni
    légende ni aperçu (droits), mais lien vers l'article : une recherche par légende ne
    trouve que des images BnF. Toujours donner le lien permanent Gallica des images citées.
+9. **Images par le sens** : `impresso_images_similaires` — à partir d'une description
+   (`texte`, l'anglais marche souvent mieux), d'une image du corpus (`image_id`) ou d'un
+   fichier ; `mode='sujet'` (même sujet) ou `'apparence'` (même photo reprise ailleurs).
+   Avec des filtres laissant au plus 1000 images (période, journal, mots de la légende),
+   le classement est exact ; au-delà il est approché. « incomplet » = relancer le même
+   appel 30 à 60 s plus tard. Les images suisses trouvées n'ont pas d'aperçu : donner
+   le lien vers l'article.
 
 ## Ressources et prompts
 - Ressources fixes : impresso://guide, impresso://journaux, impresso://quota,
