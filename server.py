@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.03 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.04 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -160,7 +160,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.03 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.04 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3218,6 +3218,19 @@ def _types_image(valeur: str | list[str] | None) -> list[str]:
     return codes
 
 
+def _legende_par_filtre(termes: list[str], pour_facette: bool) -> bool:
+    """v1.1.04 : la légende passe par le filtre « title », sauf pour une expression
+    (guillemets ou plusieurs mots), qui garde le paramètre « term » de /images.
+    Constat du 03/12 : « term » + filtre d'exclusion (non-images) = 0 résultat,
+    alors que le filtre « title » + exclusion fonctionne (goumiers : 28)."""
+    if not termes:
+        return False
+    if pour_facette or len(termes) > 1:
+        return True
+    t = termes[0].strip()
+    return not (t.startswith('"') or " " in t)
+
+
 def _filtres_images(termes: list[str], types: list[str], images_seulement: bool,
                     date_debut, date_fin, journal_id, une, numero,
                     pour_facette: bool) -> str | None:
@@ -3230,14 +3243,20 @@ def _filtres_images(termes: list[str], types: list[str], images_seulement: bool,
                       daterange=None, uids=None)
 
     filtres = []
-    # Légende : paramètre « term » de /images (expressions entre guillemets possibles) ;
-    # filtre « title » pour les variantes et pour les facettes (qui ignorent « term »).
-    if termes and (pour_facette or len(termes) > 1):
+    # Légende : filtre « title » (mot seul, variantes, facettes) ou paramètre « term »
+    # de /images pour une expression (voir _legende_par_filtre).
+    par_filtre = _legende_par_filtre(termes, pour_facette)
+    if par_filtre:
         filtres.append(f("title", termes))
     if types:
         filtres.append(f("image_content_type", types))
     if images_seulement:
-        filtres.append(f("image_visual_content", ["not_image"], "exclude"))
+        if termes and not par_filtre:
+            # avec « term », l'exclusion vide le résultat : on garde les seules images
+            # classées « image » (les rares images sans classification sont écartées)
+            filtres.append(f("image_visual_content", ["image"]))
+        else:
+            filtres.append(f("image_visual_content", ["not_image"], "exclude"))
     plage = _dates(date_debut, date_fin)
     if plage is not None:
         filtres.append(Filter(type="daterange", q=Q(DateRange._as_filter_value(plage)),
@@ -3373,7 +3392,7 @@ def impresso_images(
                              journal_id, une, numero, pour_facette=False)
         if pb:
             params["filters"] = pb
-        if len(termes) == 1:
+        if termes and not _legende_par_filtre(termes, pour_facette=False):
             params["term"] = termes[0]
         if order_by:
             params["order_by"] = order_by

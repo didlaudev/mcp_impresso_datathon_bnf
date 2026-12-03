@@ -2,6 +2,10 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.04 — 2026-12-03 (développement)
+
+- **Correctif `impresso_images`** (test réel de la 1.1.03) : une recherche par légende avec le réglage par défaut (`images_seulement=True`) renvoyait **0 image** — « goumiers » : 0, alors que la répartition par journal en comptait 28. Cause : côté API, le paramètre `term` combiné à un filtre d'exclusion (non-images) vide le résultat. Un mot seul et les variantes passent maintenant par le filtre « légende » (`title`), qui fonctionne avec l'exclusion ; une expression (guillemets ou plusieurs mots) garde `term`, et ne retient alors que les images classées « image ».
+
 ## 1.1.03 — 2026-12-03 (développement)
 
 Développement de la **v1.2.0 (images)**. Étape 3 : recherche d'images.
