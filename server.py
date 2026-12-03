@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.05 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.06 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -162,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.05 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.06 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3220,6 +3220,17 @@ def _types_image(valeur: str | list[str] | None) -> list[str]:
     return codes
 
 
+def _expression_legende(t: str) -> str:
+    """v1.1.06 : un nom composé (« Sully-sur-Loire », « Saint-Jean d'Angély »,
+    « Beaune la Rolande ») est cherché comme une EXPRESSION. Sans guillemets, l'API
+    le découpe en mots reliés par OU : « sur » ou « la » trouvaient alors des milliers
+    d'images (constaté le 03/12 : 18 556 au lieu d'une trentaine)."""
+    t = t.strip()
+    if t.startswith('"') or not re.search(r"[^\w]", t):
+        return t
+    return '"' + t.replace('"', " ") + '"'
+
+
 def _legende_par_filtre(termes: list[str], pour_facette: bool) -> bool:
     """v1.1.04 : la légende passe par le filtre « title », sauf pour une expression
     (guillemets ou plusieurs mots), qui garde le paramètre « term » de /images.
@@ -3249,7 +3260,7 @@ def _filtres_images(termes: list[str], types: list[str], images_seulement: bool,
     # de /images pour une expression (voir _legende_par_filtre).
     par_filtre = _legende_par_filtre(termes, pour_facette)
     if par_filtre:
-        filtres.append(f("title", termes))
+        filtres.append(f("title", [_expression_legende(t) for t in termes]))
     if types:
         filtres.append(f("image_content_type", types))
     if images_seulement:
@@ -3360,7 +3371,8 @@ def impresso_images(
 
     - term : mot ou expression cherché dans la LÉGENDE ('tirailleurs',
       '"tirailleurs sénégalais"' entre guillemets pour l'expression exacte).
-      variantes : autres graphies, combinées en OU (ex. ["Hakeim", "Hacheim"]).
+      variantes : autres graphies ou lieux, combinés en OU (ex. ["Hakeim", "Hacheim"] ;
+      un nom composé comme "Sully-sur-Loire" est cherché tel quel, comme une expression).
     - type_image : 'portrait', 'scene' (personnages), 'carte' (toutes les cartes),
       'carte_geopolitique', 'caricature', 'paysage', 'bande_dessinee', 'graphique',
       'plan', 'meteo', 'objet', 'ornement', 'mode', 'jeu'… (plusieurs = OU) ; les
@@ -3452,9 +3464,12 @@ def impresso_images(
 # parcouru en entier et classé au cosinus (exact, rapide) ; sinon voisins approchés
 # avec k croissant (IMAGES_K), en arrière-plan avec la réponse « incomplet ».
 
-IMAGES_EXHAUSTIF_MAX = int(os.getenv("MCP_IMAGES_EXHAUSTIF_MAX", "1000"))
+IMAGES_EXHAUSTIF_MAX = int(os.getenv("MCP_IMAGES_EXHAUSTIF_MAX", "2000"))  # v1.1.06 : 1000 → 2000
 IMAGES_PAGE = 100
 IMAGES_K = (100, 500, 1000)
+# v1.1.06 : DINOv2 (mode apparence) est beaucoup plus lent en recherche approchée
+# filtrée (≈ 160 s pour k = 1000 ; plus de 4 min sans résultat le 03/12) : on s'arrête à 300.
+IMAGES_K_APPARENCE = (100, 300)
 IMAGES_FICHIER_MAX = 10 * 1024 * 1024
 IMAGES_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
 SEUIL_MEME_PHOTO = 0.92   # DINOv2 : au-delà, même photo probable (reprise, recadrage)
@@ -3551,7 +3566,7 @@ def _calcul_images_similaires(emb: str, filtres: dict, avec_filtres: bool, limit
                     "sous_ensemble": sous_ensemble, "candidats": len(images),
                     "classees": _classer_images(emb, images, exclure)[:limite]}
         images, k = [], 0
-        for k in IMAGES_K:
+        for k in (IMAGES_K_APPARENCE if emb.startswith("dinov2") else IMAGES_K):
             pbk = _filtres_images(**filtres_k, vecteur=f"{emb}:{k}")
             images = garder(_images_http("/images", {"limit": IMAGES_PAGE, "filters": pbk,
                                                      "include_embeddings": "true"},
@@ -3605,7 +3620,7 @@ def impresso_images_similaires(
     date_debut / date_fin, journal_id, une, images_seulement — comme impresso_images.
     limite : 1 à 50 images (défaut 10).
 
-    Fonctionnement : avec des filtres qui laissent au plus 1000 images, toutes sont
+    Fonctionnement : avec des filtres qui laissent au plus 2000 images, toutes sont
     classées au cosinus réel (résultat exact). Au-delà, recherche approchée : Impresso
     filtre APRÈS avoir pris les plus proches voisins de tout le corpus, il peut donc
     en manquer ; resserrer les filtres (période, journal, mots de la légende) pour
@@ -3633,7 +3648,7 @@ def impresso_images_similaires(
                    numero=None, pour_facette=True)   # légende toujours par le filtre « title »
     avec_filtres = bool(termes or types or date_debut or date_fin or journal_id or une)
     exclure = image_id.strip() if image_id else None
-    cle = _cle("images-similaires-v1.1.05b", emb, json.dumps(filtres, sort_keys=True, default=str),
+    cle = _cle("images-similaires-v1.1.06", emb, json.dumps(filtres, sort_keys=True, default=str),
                str(limite), str(exclure))
     resultat = _calcul_lire(cle)
     depuis_cache = resultat is not None
@@ -4169,7 +4184,7 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
 9. **Images par le sens** : `impresso_images_similaires` — à partir d'une description
    (`texte`, l'anglais marche souvent mieux), d'une image du corpus (`image_id`) ou d'un
    fichier ; `mode='sujet'` (même sujet) ou `'apparence'` (même photo reprise ailleurs).
-   Avec des filtres laissant au plus 1000 images (période, journal, mots de la légende),
+   Avec des filtres laissant au plus 2000 images (période, journal, mots de la légende),
    le classement est exact ; au-delà il est approché. « incomplet » = relancer le même
    appel 30 à 60 s plus tard. Les images suisses trouvées n'ont pas d'aperçu : donner
    le lien vers l'article.

@@ -2,6 +2,13 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.06 — 2026-12-03 (développement)
+
+Corrections après la recherche réelle « Orléans et le Loiret, 1940–1944 ».
+- **Noms composés dans la légende** (`term`, `variantes` d'`impresso_images` et d'`impresso_images_similaires`) : « Sully-sur-Loire », « Beaune-la-Rolande », « Saint-Jean d'Angély » sont maintenant cherchés comme une **expression**. Sans guillemets, l'API les découpait en mots reliés par OU : « sur » ou « la » trouvaient 18 556 images au lieu d'une trentaine.
+- **`impresso_images_similaires` : classement exact jusqu'à 2 000 images** (au lieu de 1 000 ; variable `MCP_IMAGES_EXHAUSTIF_MAX`). Les cartes BnF de 1940–1943 (1 009 images) passaient de peu en recherche approchée.
+- **Mode `apparence` (DINOv2)** : la recherche approchée s'arrête à 300 voisins (au lieu de 1 000). Constaté le 03/12 : plus de 4 minutes sans résultat pour les reprises d'une photo du pont d'Orléans.
+
 ## 1.1.05 — 2026-12-03 (développement)
 
 Développement de la **v1.2.0 (images)**. Étape 4 : images semblables.
