@@ -55,7 +55,7 @@ The account is **never written in plain text in a script or in the client config
 What Impresso counts, according to its server code (`impresso-middle-layer`):
 
 - **200,000 distinct documents per account per 30-day window.** The window opens with the first read; when it ends, the next one opens with the following read.
-- Only **reading an article's full text** counts, including fetching its embedding. Searches, facets, corpus entities, NER on free text, free-text embeddings and the newspaper list do not count.
+- Only **reading an article's full text** counts, including fetching its embedding. Searches, facets, corpus entities, NER on free text, free-text embeddings, the newspaper list and **all image searches** (`impresso_images`, `impresso_images_similaires`, including sending a personal image) do not count.
 - **Re-reading** a document already read in the window does not count.
 - Beyond the quota there is no error: **new** articles come back **without text**.
 - **The API does not report the counter.**

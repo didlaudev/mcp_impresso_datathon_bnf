@@ -55,7 +55,7 @@ Le compte n'est **jamais écrit en clair dans un script ni dans la configuration
 Ce que compte Impresso, d'après le code de son serveur (`impresso-middle-layer`) :
 
 - **200 000 documents distincts par compte et par fenêtre de 30 jours.** La fenêtre s'ouvre à la première lecture ; à son terme, la suivante s'ouvre à la lecture d'après.
-- Seule la **lecture du texte intégral** d'un article compte, y compris pour obtenir son embedding. Recherches, facettes, entités du corpus, NER sur un texte libre, embeddings de texte libre et liste des journaux ne comptent pas.
+- Seule la **lecture du texte intégral** d'un article compte, y compris pour obtenir son embedding. Recherches, facettes, entités du corpus, NER sur un texte libre, embeddings de texte libre, liste des journaux et **toutes les recherches d'images** (`impresso_images`, `impresso_images_similaires`, y compris l'envoi d'une image personnelle) ne comptent pas.
 - **Relire** un document déjà lu dans la fenêtre ne compte pas.
 - Au-delà du quota, il n'y a pas d'erreur : les **nouveaux** articles reviennent **sans texte**.
 - **L'API ne donne pas le compteur.**

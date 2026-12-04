@@ -18,6 +18,9 @@ On n'appelle pas les outils soi-même : on formule une demande, et l'assistant c
 | `impresso_entites` | personnes et lieux du corpus, liens Wikidata, répartition | non |
 | `impresso_instance` | instance utilisée, droits du compte, bascule à chaud | non |
 | `impresso_depeches` | propagation des dépêches : même texte repris dans plusieurs journaux | non |
+| `impresso_images` | images de presse : légende, type, journal, date, une, numéro ; répartitions ; liens Gallica | **non** |
+| `impresso_images_similaires` | images proches d'une description, d'une image du corpus ou d'une image personnelle | **non** |
+| `impresso_gallica` | liens Gallica (lien permanent, visionneuse, image seule) d'une image ou d'une page BnF | non |
 
 ## Paramètres communs
 
@@ -79,7 +82,7 @@ Articles proches par le sens d'un `texte`, d'un passage d'article (`id` + `surli
 
 ### `impresso_article` — un article en entier
 
-Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_caracteres` tronque le texte (défaut 8000, 0 = sans limite).
+Métadonnées et texte OCR complet (`id`, ex. `GDL-1940-06-18-a-i0012`). `max_caracteres` tronque le texte (défaut 8000, 0 = sans limite). Pour les titres BnF, un bloc `gallica` donne le lien permanent du document, la notice, le manifeste IIIF et les liens de chaque page.
 
 ### `impresso_journaux` et `impresso_entites`
 
@@ -96,6 +99,42 @@ S'appuie sur la réutilisation de texte détectée par Impresso. Pour chaque gro
 - `term` / `variantes` : mot du texte repris ; `groupe_id` : détailler un groupe.
 - `taille_min` / `taille_max` (défaut 2 à 100 reprises : au-delà, surtout des annonces répétées), `delai_max` (jours), `recouvrement_min` (%).
 - Le texte des reprises n'est pas fourni (titres sous droits) : enchaîner avec `impresso_passages(ids=[…])`. Sans quota.
+
+### `impresso_images` — chercher des images de presse
+
+Photos, dessins, cartes et caricatures repérés par Impresso dans les pages, **sans quota**.
+
+- `term` : mot ou expression cherché dans la **légende** (`'"tirailleurs sénégalais"'` entre guillemets pour l'expression exacte) ; `variantes` : autres graphies ou lieux, en OU. Un nom composé (« Sully-sur-Loire », « Beaune-la-Rolande ») est cherché comme une expression.
+- `type_image` : en français — `portrait`, `scene` (personnages), `carte` (toutes les cartes), `carte_geopolitique`, `carte_physique`, `plan`, `meteo`, `caricature`, `bande_dessinee`, `histoire_illustree`, `paysage`, `graphique`, `dessin_technique`, `objet`, `ornement`, `mode`, `jeu`, `non_figuratif`, `autre` — ou code de l'API ; plusieurs valeurs = OU.
+- `journal_id`, `date_debut`, `date_fin` ; `une=True` : images de la une seulement ; `numero` : toutes les images d'un numéro (ex. `lematin-1905-03-15-a`).
+- `images_seulement` (défaut activé) : écarte les éléments classés « non-image » (filets, blocs de texte).
+- `repartition` : `type`, `journal`, `annee` ou `image` — comptage des images, seul avec `limite=0`.
+- `order_by` (`date`, `-date`), `limite` (défaut 10), `offset`.
+
+Pour chaque image : identifiant, date, journal, page, légende, type en français. **Titres BnF** : légende et liens Gallica (lien permanent à citer, visionneuse à la bonne page, image seule). **Titres suisses et luxembourgeois** : lien vers l'article Impresso qui contient l'image, sans légende ni aperçu (droits).
+
+La classification d'Impresso est automatique et approximative : seuls le contenu visuel et le type d'image sont renseignés (la technique et la fonction de l'image ne le sont pas).
+
+### `impresso_images_similaires` — images par le sens ou par l'apparence
+
+Images proches d'une source, **sans quota**. Une seule source :
+- `texte` : description de l'image cherchée (« tirailleurs en défilé », « carte du front en Libye ») ; l'anglais donne souvent de meilleurs résultats ;
+- `image_id` : une image du corpus (identifiant donné par `impresso_images`) ;
+- `fichier` : une **image personnelle** sur l'ordinateur du serveur — chemin complet, ou simple nom d'un fichier déposé dans le dossier `images` du serveur (ignoré par Git). Formats : JPEG, PNG, TIFF, WebP, GIF, BMP ; fichier lu jusqu'à 50 Mo. L'image est **réduite avant l'envoi** (1 024 pixels de côté, JPEG de 700 Ko au plus, orientation des photos de téléphone corrigée) : l'API refuse les images de plus d'environ 1 Mo. La réponse indique la taille d'origine et la taille envoyée.
+
+Deux modes :
+- `sujet` (défaut, OpenCLIP) : images sur le même sujet ;
+- `apparence` (DINOv2, avec `image_id` ou `fichier`) : **la même photo** reprise dans d'autres journaux, recadrée ou retouchée. `meme_photo_probable` à partir d'un cosinus de 0,92 ; pour une image personnelle, `meme_photo_candidate` à partir de 0,88.
+
+Mêmes filtres qu'`impresso_images` (`term`, `variantes`, `type_image`, dates, journaux, `une`) ; `limite` (défaut 10). Chaque image a son **cosinus réel** avec la source.
+
+- **Classement exact jusqu'à 2 000 images** : l'API applique les filtres *après* avoir choisi les plus proches voisins dans tout le corpus ; une recherche filtrée peut donc tout manquer. Quand les filtres laissent au plus 2 000 images (`MCP_IMAGES_EXHAUSTIF_MAX`), le serveur les lit toutes, sans pagination (l'ordre des pages de l'API n'est pas stable), et les classe lui-même ; la réponse indique le nombre d'images lues. Au-delà, recherche approchée à nombre de voisins croissant, avec une note si le résultat reste court. **Restreindre la période ou les journaux** donne donc un résultat plus sûr.
+- **Durée** : la recherche continue en arrière-plan ; une réponse `incomplet` se relance à l'identique 20 à 30 s plus tard.
+- **Vérifier à l'œil** : un tirage ou une photo personnelle comparé à une reproduction de presse (trame, papier, recadrage) donne des cosinus plus bas que deux reproductions entre elles. Au seuil candidat, une photo différente mais de même composition peut apparaître : ouvrir les liens et comparer.
+
+### `impresso_gallica` — liens Gallica d'une image ou d'une page
+
+À partir d'une URL IIIF Gallica (aperçu d'image donné par Impresso, page, `info.json`), d'un lien `gallica.bnf.fr/ark:/12148/…` ou d'un ARK seul (`vue` : numéro de vue, facultatif) : **lien permanent** (ARK, à citer), visionneuse et zoom à la bonne page, image seule (réduite à 800 pixels et en pleine résolution, si l'URL contient la zone), page entière, document, manifeste IIIF et notice. Calcul local, sans quota ni appel réseau. Les liens s'ouvrent dans un navigateur : Gallica refuse les requêtes d'un programme, le serveur ne télécharge donc rien depuis Gallica.
 
 ### `impresso_status` et `impresso_instance`
 
@@ -114,3 +153,10 @@ S'appuie sur la réutilisation de texte détectée par Impresso. Pour chaque gro
 - *« Trouve des articles proches de cette phrase : "les prisonniers français libres risquent d'être traités comme francs-tireurs". »*
 - *« Parmi les articles qui citent Bir Hakeim en juin–juillet 1942, lesquels parlent du sort des prisonniers ? »* (mode hybride)
 - *« Quelles dépêches sur Bir Hacheim ont été reprises par plusieurs journaux en juin 1942, par qui et avec quel délai ? »*
+- *« Cherche les images dont la légende parle de goumiers. »*
+- *« Combien de cartes géopolitiques par journal entre 1939 et 1945 ? »*
+- *« Montre les portraits à la une du* Petit Parisien *en juin 1940. »*
+- *« Toutes les images du numéro lematin-1905-03-15-a. »*
+- *« Reprises visuelles de l'image oeuvre-1941-05-18-a-i0005 du 14 mai au 5 juin 1941. »* (mode apparence)
+- *« Cherche les reprises de photo_test_1.jpg en mode apparence, en mai et juin 1941. »* (image personnelle déposée dans le dossier `images`)
+- *« Donne-moi les liens Gallica de cette image : https://gallica.bnf.fr/iiif/ark:/12148/bpt6k502171n/f1/2985,241,1093,782/max/0/default.jpg »*

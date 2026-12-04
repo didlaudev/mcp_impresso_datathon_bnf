@@ -36,7 +36,7 @@ OUTILS = {
     "impresso_depeches", "impresso_gallica", "impresso_images",
     "impresso_images_similaires",
 }
-PROMPTS = {"recherche_presse", "personne_dans_la_presse", "revue_de_presse"}
+PROMPTS = {"recherche_presse", "personne_dans_la_presse", "revue_de_presse", "iconographie"}
 RESSOURCES = {"impresso://guide", "impresso://journaux", "impresso://quota",
               "impresso://cache", "impresso://exports"}
 MODELES = {"impresso://article/{identifiant}", "impresso://exports/{fichier}"}

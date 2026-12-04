@@ -61,6 +61,7 @@ On Ubuntu / Debian, if `venv` is missing: `sudo apt install python3 python3-venv
 | `fastmcp` (≥ 3.2, < 5) | MCP server framework (stdio and HTTP); tested with 4.1.4 |
 | `truststore` | system certificates (corporate or university networks) |
 | `platformdirs` | per-system configuration folders |
+| `pillow` | reduces personal images before sending (`impresso_images_similaires`) |
 | `pywin32` (Windows) | Windows Credential Manager |
 | `keyring` (macOS, Linux) | system keyring |
 
@@ -70,6 +71,7 @@ On Ubuntu / Debian, if `venv` is missing: `sudo apt install python3 python3-venv
 |---|---|
 | Article cache, reading log | `cache_impresso.sqlite`, in the server folder |
 | JSON / CSV exports | `exports/`, in the server folder |
+| Personal images to compare with the corpus | `images/`, in the server folder (to be created) |
 | Current token | `~/.impresso_py.yml` (file of the `impresso-py` library) |
 | Impresso account | system vault (see [Account, token and quota](account-and-token.md#credential-vault)) |
 
@@ -78,5 +80,5 @@ These files are never published (`.gitignore`). To start from scratch, delete `c
 ## Updating
 
 1. Replace the repository files with the new version (or `git pull`).
-2. Re-run `install.bat` / `install.sh` if `requirements.txt` changed.
+2. Re-run `install.bat` / `install.sh` if `requirements.txt` changed (it did in 1.2.0: Pillow).
 3. **Restart servers that are already running**: a running server keeps the old code in memory (see [Troubleshooting](troubleshooting.md#running-server-versions)).

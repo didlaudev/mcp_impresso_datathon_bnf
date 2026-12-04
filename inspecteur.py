@@ -125,7 +125,7 @@ ETAPES_CLI = [   # (titre, arguments de l'inspecteur, vérification du résultat
      ["--method", "tools/call", "--tool-name", "impresso_images_similaires",
       "--tool-args-json", json.dumps({"image_id": "lematin-1905-03-15-a-i0115", "limite": 3})],
      _au_moins("images", 3, "images semblables")),
-    ("outil impresso_images_similaires (envoi d'une image de 3 Mo, réduite par le serveur)",
+    ("outil impresso_images_similaires (envoi d'une image d'environ 6 Mo, réduite par le serveur)",
      ["--method", "tools/call", "--tool-name", "impresso_images_similaires",
       "--tool-args-json", "__IMAGE_TEST__"],
      lambda j: (_au_moins("images", 3, "images semblables")(j)
@@ -136,7 +136,7 @@ ETAPES_CLI = [   # (titre, arguments de l'inspecteur, vérification du résultat
 
 def creer_image_test(dossier: Path) -> Path | None:
     """Image de test générée (aucune question de droits) : 3000×2000 pixels, JPEG
-    d'environ 3 Mo, pour vérifier l'envoi ET la réduction avant l'envoi."""
+    d'environ 6 Mo, pour vérifier l'envoi ET la réduction avant l'envoi."""
     try:
         from PIL import Image, ImageDraw
     except ImportError:

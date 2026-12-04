@@ -18,6 +18,9 @@ You do not call the tools yourself: you phrase a request and the assistant picks
 | `impresso_entites` | people and places across the corpus, Wikidata links, distribution | no |
 | `impresso_instance` | instance in use, account rights, hot switching | no |
 | `impresso_depeches` | spread of news dispatches: the same text reprinted by several newspapers | no |
+| `impresso_images` | press images: caption, type, newspaper, date, front page, issue; breakdowns; Gallica links | **no** |
+| `impresso_images_similaires` | images close to a description, a corpus image or a personal image | **no** |
+| `impresso_gallica` | Gallica links (permanent link, viewer, image alone) for a BnF image or page | no |
 
 ## Common parameters
 
@@ -79,7 +82,7 @@ Articles close in meaning to a `texte`, an article passage (`id` + `surligner`, 
 
 ### `impresso_article` — one full article
 
-Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caracteres` truncates the text (default 8000, 0 = no limit).
+Metadata and full OCR text (`id`, e.g. `GDL-1940-06-18-a-i0012`). `max_caracteres` truncates the text (default 8000, 0 = no limit). For BnF titles, a `gallica` block gives the document's permanent link, the catalogue record, the IIIF manifest and the links of each page.
 
 ### `impresso_journaux` and `impresso_entites`
 
@@ -97,6 +100,42 @@ Builds on the text reuse detected by Impresso. For each group (the same text rep
 - `taille_min` / `taille_max` (default 2 to 100 reprints: beyond that, mostly repeated advertisements), `delai_max` (days), `recouvrement_min` (%).
 - The text of the reprints is not provided (copyrighted titles): follow up with `impresso_passages(ids=[…])`. No quota.
 
+### `impresso_images` — search press images
+
+Photos, drawings, maps and cartoons detected by Impresso on the pages, **without quota**.
+
+- `term`: word or phrase searched in the **caption** (`'"tirailleurs sénégalais"'` in quotes for the exact phrase); `variantes` (spellings): other spellings or places, combined with OR. A compound name ("Sully-sur-Loire", "Beaune-la-Rolande") is searched as a phrase.
+- `type_image` (image type): in French — `portrait`, `scene` (people), `carte` (all maps), `carte_geopolitique` (geopolitical map), `carte_physique`, `plan`, `meteo` (weather), `caricature` (cartoon), `bande_dessinee` (comic strip), `histoire_illustree`, `paysage` (landscape), `graphique` (chart), `dessin_technique`, `objet`, `ornement`, `mode` (fashion), `jeu` (game), `non_figuratif`, `autre` (other) — or the API code; several values = OR.
+- `journal_id`, `date_debut`, `date_fin`; `une=True`: front-page images only; `numero` (issue): all images of an issue (e.g. `lematin-1905-03-15-a`).
+- `images_seulement` ("images only", on by default): leaves out items classified as "not an image" (rules, text blocks).
+- `repartition` (breakdown): `type`, `journal`, `annee` (year) or `image` — image counts, alone with `limite=0`.
+- `order_by` (`date`, `-date`), `limite` (default 10), `offset`.
+
+For each image: identifier, date, newspaper, page, caption, type in French. **BnF titles**: caption and Gallica links (permanent link to cite, viewer at the right page, image alone). **Swiss and Luxembourg titles**: link to the Impresso article containing the image, with neither caption nor preview (rights).
+
+Impresso's classification is automatic and approximate: only the visual content and the image type are filled in (technique and purpose are not).
+
+### `impresso_images_similaires` — images by meaning or by appearance
+
+Images close to a source, **without quota**. One source only:
+- `texte` (text): a description of the image you are looking for ("tirailleurs on parade", "map of the front in Libya"); English often gives better results;
+- `image_id`: a corpus image (identifier given by `impresso_images`);
+- `fichier` (file): a **personal image** on the server's computer — full path, or just the name of a file placed in the server's `images` folder (ignored by Git). Formats: JPEG, PNG, TIFF, WebP, GIF, BMP; files read up to 50 MB. The image is **reduced before sending** (1,024 pixels on the long side, JPEG of at most 700 KB, phone photo orientation fixed): the API refuses images over about 1 MB. The response gives the original size and the size sent.
+
+Two modes:
+- `sujet` (subject, default, OpenCLIP): images on the same subject;
+- `apparence` (appearance, DINOv2, with `image_id` or `fichier`): **the same photo** reprinted in other newspapers, cropped or retouched. `meme_photo_probable` (probably the same photo) from a cosine of 0.92; for a personal image, `meme_photo_candidate` from 0.88.
+
+Same filters as `impresso_images` (`term`, `variantes`, `type_image`, dates, newspapers, `une`); `limite` (default 10). Each image has its **true cosine** with the source.
+
+- **Exact ranking up to 2,000 images**: the API applies filters *after* choosing the nearest neighbours across the whole corpus, so a filtered search can miss everything. When the filters leave at most 2,000 images (`MCP_IMAGES_EXHAUSTIF_MAX`), the server reads them all, without pagination (the API's page order is not stable), and ranks them itself; the response gives the number of images read. Beyond that, approximate search with a growing number of neighbours, with a note if the result stays short. **Narrowing the period or the newspapers** therefore gives a more reliable result.
+- **Duration**: the search continues in the background; an `incomplet` (incomplete) response is re-run unchanged 20 to 30 s later.
+- **Check by eye**: a personal print or photo compared with a press reproduction (halftone, paper, cropping) gives lower cosines than two reproductions compared with each other. At the candidate threshold, a different photo with the same composition may appear: open the links and compare.
+
+### `impresso_gallica` — Gallica links for an image or a page
+
+From a Gallica IIIF URL (image preview given by Impresso, page, `info.json`), a `gallica.bnf.fr/ark:/12148/…` link or a bare ARK (`vue`: view number, optional): **permanent link** (ARK, to cite), viewer and zoom at the right page, image alone (reduced to 800 pixels and full resolution, if the URL contains the region), whole page, document, IIIF manifest and catalogue record. Computed locally, no quota and no network call. The links open in a browser: Gallica refuses requests from programs, so the server downloads nothing from Gallica.
+
 ### `impresso_status` and `impresso_instance`
 
 - `impresso_status`: ask for it first when in doubt ("Check the status of the Impresso server").
@@ -112,3 +151,10 @@ Builds on the text reuse detected by Impresso. For each group (the same text rep
 - *"Who are the people most cited in articles about the League of Nations in 1920?"*
 - *"Find the entity Henri Guisan, its distribution by year, and the first five articles that cite it."*
 - *"Find articles close to this sentence: 'les prisonniers français libres risquent d'être traités comme francs-tireurs'."*
+- *"Find images whose caption mentions goumiers."*
+- *"How many geopolitical maps per newspaper between 1939 and 1945?"*
+- *"Show the front-page portraits in* Le Petit Parisien *in June 1940."*
+- *"All images in issue lematin-1905-03-15-a."*
+- *"Visual reprints of image oeuvre-1941-05-18-a-i0005 from 14 May to 5 June 1941."* (appearance mode)
+- *"Find reprints of photo_test_1.jpg in appearance mode, in May and June 1941."* (personal image placed in the `images` folder)
+- *"Give me the Gallica links for this image: https://gallica.bnf.fr/iiif/ark:/12148/bpt6k502171n/f1/2985,241,1093,782/max/0/default.jpg"*

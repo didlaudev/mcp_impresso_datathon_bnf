@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.10 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.2.0 — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -162,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.10 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.2.0 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -4366,6 +4366,11 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
    le classement est exact ; au-delà il est approché. « incomplet » = relancer le même
    appel 30 à 60 s plus tard. Les images suisses trouvées n'ont pas d'aperçu : donner
    le lien vers l'article.
+   Image de l'utilisateur : `fichier` = nom d'un fichier du dossier « images » du serveur
+   (ou chemin complet), réduit automatiquement avant l'envoi. En mode apparence,
+   `meme_photo_probable` (≥ 0,92) est fiable ; `meme_photo_candidate` (≥ 0,88, tirage ou
+   photo personnelle) est à confirmer à l'œil : une autre photo de même composition peut
+   l'atteindre.
 
 ## Ressources et prompts
 - Ressources fixes : impresso://guide, impresso://journaux, impresso://quota,
@@ -4768,7 +4773,10 @@ def prompt_iconographie(sujet: str, variantes: str = "", date_debut: str = "",
         "4. REPRISES : pour les 2 ou 3 images principales, "
         "impresso_images_similaires(image_id=..., mode='apparence') sur quelques semaines autour "
         "de la date : même photo publiée ailleurs (meme_photo_probable), avec dates et délais de "
-        "reprise entre journaux et pays.\n"
+        "reprise entre journaux et pays. Si l'utilisateur a sa propre image (tirage, photo, "
+        "scan), même démarche avec fichier=<nom du fichier dans le dossier images du serveur> : "
+        "meme_photo_candidate (cosinus ≥ 0,88) reste à confirmer à l'œil, une autre photo de "
+        "même composition pouvant l'atteindre.\n"
         "5. CRÉDITS : relève dans les légendes les crédits photographiques (agences : Fulgur, "
         "Nora, Safara, LAPI, T.A.S., D.N.P., A.B.C., Keystone… ; l'OCR les déforme souvent) et "
         "compare-les d'une reprise à l'autre.\n"

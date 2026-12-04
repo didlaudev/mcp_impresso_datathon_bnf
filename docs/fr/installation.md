@@ -61,6 +61,7 @@ Sous Ubuntu / Debian, si `venv` manque : `sudo apt install python3 python3-venv`
 | `fastmcp` (≥ 3.2, < 5) | cadre du serveur MCP (stdio et HTTP) ; testé avec 4.1.4 |
 | `truststore` | certificats du système (réseaux d'entreprise ou d'université) |
 | `platformdirs` | dossiers de configuration propres à chaque système |
+| `pillow` | réduction des images personnelles avant l'envoi (`impresso_images_similaires`) |
 | `pywin32` (Windows) | Gestionnaire d'identification Windows |
 | `keyring` (macOS, Linux) | trousseau du système |
 
@@ -70,6 +71,7 @@ Sous Ubuntu / Debian, si `venv` manque : `sudo apt install python3 python3-venv`
 |---|---|
 | Cache des articles, journal des lectures | `cache_impresso.sqlite`, dans le dossier du serveur |
 | Exports JSON / CSV | `exports/`, dans le dossier du serveur |
+| Images personnelles à comparer au corpus | `images/`, dans le dossier du serveur (à créer) |
 | Jeton en cours | `~/.impresso_py.yml` (fichier de la bibliothèque `impresso-py`) |
 | Compte Impresso | coffre du système (voir [Compte, jeton et quota](compte-et-jeton.md#coffre-des-identifiants)) |
 
@@ -78,5 +80,5 @@ Ces fichiers ne sont jamais publiés (`.gitignore`). Pour repartir de zéro, sup
 ## Mettre à jour
 
 1. Remplacer les fichiers du dépôt par la nouvelle version (ou `git pull`).
-2. Relancer `install.bat` / `install.sh` si `requirements.txt` a changé.
+2. Relancer `install.bat` / `install.sh` si `requirements.txt` a changé (c'est le cas en 1.2.0 : Pillow).
 3. **Relancer les serveurs déjà démarrés** : un serveur en cours d'exécution garde l'ancien code en mémoire (voir [Dépannage](depannage.md#version-active-des-serveurs)).

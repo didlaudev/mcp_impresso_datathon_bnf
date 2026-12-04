@@ -4,13 +4,14 @@
 
 ## Prompts: guided requests
 
-A prompt is a ready-made request with fields to fill in. It applies the quota-friendly method: measure first with facets, then read only the relevant passages, and cite sources. The prompt itself makes no API call; the assistant then carries out the request. Prompt texts are in French; the assistant answers in the language of the conversation.
+A prompt is a ready-made request with fields to fill in. It applies the quota-friendly method: measure first with facets, then read only the relevant passages, and cite sources (the `iconographie` prompt reads no text and uses no quota). The prompt itself makes no API call; the assistant then carries out the request. Prompt texts are in French; the assistant answers in the language of the conversation.
 
 | Prompt | Fields (* required) | Purpose |
 |---|---|---|
 | `recherche_presse` — *Recherche dans la presse* (press search) | sujet* (topic), variantes (spellings), date_debut, date_fin, langue, pays | a topic: measurement, reading passages, people and places cited, sourced summary |
 | `personne_dans_la_presse` — *Une personne dans la presse* (a person in the press) | nom* (surname), prenom (first name), periode (period), fonction (role), lieux (places), wikidata_id, variantes (spellings), informations (other information) | a public figure or an individual: identification among entities (Wikidata, Wikipedia, DBpedia), namesakes, mention distribution **with a date-consistency check**, contexts, associates; falls back on the text for people absent from those databases |
 | `revue_de_presse` — *Revue de presse d'un événement* (press review of an event) | evenement* (event), date*, variantes, jours_avant (days before, default 3), jours_apres (days after, default 15), pays | coverage of an event by newspaper and by country, news agencies, quotations |
+| `iconographie` — *Iconographie d'un sujet* (iconography of a subject) | sujet* (topic), variantes (spellings), date_debut, date_fin, journaux (newspapers), types_image (image types), description (visual description) | the images of a topic, a place or a person, **without quota**: captions and breakdowns, list with Gallica links, similar images by meaning, reprints of the same photo, agency credits, summary and limits |
 
 For `langue` and `pays`, values are suggested as you type (`fr`, `de`, `lb`, `it`, `en`; `CH`, `LU`, `FR`).
 
@@ -44,11 +45,29 @@ Variant without a Wikidata identifier: `nom` = Pilet-Golaz, `prenom` = Marcel, `
 - `recherche_presse`: sujet = Bir Hakeim; variantes = Hacheim, Hakim, Hakeïm; date_debut = 1942-05-01; date_fin = 1942-07-31; langue = fr.
 - `revue_de_presse`: evenement = Armistice franco-allemand; date = 1940-06-22; jours_avant = 2; jours_apres = 10; pays = CH.
 
+### Test example: `iconographie`
+
+| Field | Value |
+|---|---|
+| sujet | Conseil des ministres à Vichy |
+| variantes | conseil des ministres, Vichy, maréchal Pétain |
+| date_debut | 1941-05-01 |
+| date_fin | 1941-06-15 |
+| journaux | oeuvre, lepetitparisien, GDL, IMP, EXP |
+| types_image | scene |
+| description | cabinet meeting around a long table, ministers seated |
+
+What to check in the result:
+- the generated request lists the six steps (captions, list, by meaning, reprints, credits, write-up) and plans no text reading;
+- carried out by the assistant, it finds the photo in *L'Œuvre* of 18 May 1941 (`oeuvre-1941-05-18-a-i0005`), then, in appearance mode, its reprints in the Swiss press (*L'Impartial*, *Gazette de Lausanne*, *L'Express*), with Gallica links or links to the articles.
+
+A personal image (for example a print of a press photo) is compared the same way: place it in the server's `images` folder, then ask *"Find reprints of my_print.jpg in appearance mode, in May and June 1941"*. Matches flagged `meme_photo_candidate` must be checked by eye.
+
 ## Resources: content to consult
 
 | Resource | Contents | Quota |
 |---|---|---|
-| `impresso://guide` | user guide for the assistant: corpus, quota, method, pitfalls | no |
+| `impresso://guide` | user guide for the assistant: corpus, quota, method, images, pitfalls | no |
 | `impresso://journaux` | all newspapers (identifier, languages, period), kept for 24 h | no |
 | `impresso://quota` | plan, token, documents read in the 30-day window | no |
 | `impresso://cache` | articles already read (500 most recent), each with its address | no |

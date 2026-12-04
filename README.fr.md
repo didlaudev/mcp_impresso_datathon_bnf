@@ -13,7 +13,8 @@ Il s'appuie sur la bibliothèque officielle [`impresso-py`](https://github.com/i
 - **Suivre la propagation des dépêches** : même texte repris d'un journal à l'autre, délais, agences et communiqués officiels cités.
 - **Exploiter les entités nommées** : personnes, lieux et organisations reliés à Wikidata, répartition des mentions par année ou décennie, contrôle des homonymes (formes lues, âge à la date) et des dates.
 - **Recherche sémantique** : par le sens seul, ou **hybride** (articles qui contiennent un mot, classés par le sens, articles longs évalués sur leurs passages) ; **reconnaissance d'entités** sur un texte libre.
-- **Prompts guidés** (recherche, personne, revue de presse) et **ressources** (guide, quota, cache, exports).
+- **Images de presse**, sans quota : recherche dans les légendes, par type d'image (portrait, carte, caricature…), journal, date, une ou numéro ; liens Gallica permanents pour les titres BnF ; **images semblables** à une description, à une image du corpus ou à une **photo personnelle** (même sujet, ou même photo reprise d'un journal à l'autre).
+- **Prompts guidés** (recherche, personne, revue de presse, iconographie d'un sujet) et **ressources** (guide, quota, cache, exports).
 - **Compte Impresso enregistré une fois** dans le coffre du système : le jeton (8 h) se renouvelle seul ; le quota mensuel est estimé.
 - **Cache local** : un article déjà lu ne repasse pas sur le quota.
 - **stdio** (Claude Desktop) ou **HTTP** ; Windows, macOS, Linux, WSL.
@@ -48,11 +49,11 @@ Pas à pas complet : [docs/fr/demarrage-rapide.md](docs/fr/demarrage-rapide.md).
 | [Installation](docs/fr/installation.md) | Windows, macOS, Linux, WSL ; Python et Node.js |
 | [Compte, jeton et quota](docs/fr/compte-et-jeton.md) | Coffre des identifiants, renouvellement automatique, quota, plans, cache |
 | [Clients](docs/fr/clients.md) | Claude Desktop, serveur HTTP, clients locaux et distants, sécurité |
-| [Outils](docs/fr/outils.md) | Les 12 outils, leurs paramètres, des exemples de demandes |
+| [Outils](docs/fr/outils.md) | Les 15 outils, leurs paramètres, des exemples de demandes |
 | [Prompts et ressources](docs/fr/prompts-et-ressources.md) | Demandes guidées, ressources, exemples de test |
 | [MCP Inspector](docs/fr/inspecteur.md) | Tester le serveur dans le navigateur ; version modifiée incluse |
 | [Dépannage](docs/fr/depannage.md) | Problèmes courants et solutions |
-| [Tutoriels](tutorial/) | Deux études de cas en PDF : [Bir Hakeim (juin 1942) et le sort des prisonniers français dans la presse](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) ; [Guide : mener une recherche sur Impresso](tutorial/guide-recherche-impresso-bir-hakeim-guisan.pdf) (un événement, Bir Hakeim ; une personne, Henri Guisan ; [version anglaise](tutorial/guide-researching-impresso-bir-hakeim-guisan.pdf)) |
+| [Tutoriels](tutorial/) | Deux études de cas en PDF : [Bir Hakeim (juin 1942) et le sort des prisonniers français dans la presse](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) ; [Guide : mener une recherche sur Impresso](tutorial/guide-recherche-impresso-bir-hakeim-guisan.pdf) (un événement, Bir Hakeim ; une personne, Henri Guisan ; une image, le conseil des ministres de mai 1941 ; [version anglaise](tutorial/guide-researching-impresso-bir-hakeim-guisan.pdf)) |
 | [Historique des versions](CHANGELOG.md) | |
 
 ## Contenu du dépôt
@@ -73,7 +74,7 @@ Pas à pas complet : [docs/fr/demarrage-rapide.md](docs/fr/demarrage-rapide.md).
 | `releases/` | texte des releases GitHub, un fichier par version |
 | `inspector/` | **version modifiée** de MCP Inspector 2.13.0 ([détails](inspector/README.md)) |
 
-Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache `cache_impresso.sqlite`, le dossier `exports/`, les jetons et les identifiants.
+Ne sont jamais publiés (voir `.gitignore`) : l'environnement `.venv`, le cache `cache_impresso.sqlite`, le dossier `exports/`, le dossier `images/` (images personnelles à comparer au corpus), les jetons et les identifiants.
 
 ## État et limites
 
@@ -85,6 +86,7 @@ Le présent serveur est un **projet expérimental**. Il n'a pas fait l'objet d'u
 - des échecs ou des refus d'appel à l'API Impresso : indisponibilité du service, erreurs HTTP, refus d'authentification, limitation du nombre de requêtes ;
 - des délais de réponse importants : la recherche sémantique peut prendre de quelques secondes à trois minutes chez Impresso ; le serveur rend alors la main avec une réponse « incomplet » et termine en arrière-plan, et il faut relancer le même appel ;
 - des résultats incomplets ou approximatifs : la recherche sémantique repose sur un index approché, et les articles dont la qualité d'OCR est insuffisante ou le texte trop court n'y figurent pas (le mode hybride les liste à part) ; la vérification des homonymes et la détection des sources reposent sur des heuristiques ;
+- pour les images : une classification approximative (seuls le contenu visuel et le type d'image sont renseignés par Impresso), des titres suisses et luxembourgeois sans légende ni aperçu, et des images semblables à vérifier à l'œil (une photo différente de même composition peut dépasser le seuil « candidate ») ;
 - un écart entre le nombre d'articles annoncé pour une entité et celui que la recherche atteint (index des entités d'Impresso) ;
 - un écart entre le quota estimé et la consommation réelle : l'API ne communique pas ce quota, et le serveur l'estime à partir de ses seules lectures ;
 - des réponses volumineuses, susceptibles de dépasser les capacités du client ou du modèle.

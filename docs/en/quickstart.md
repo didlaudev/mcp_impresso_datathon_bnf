@@ -74,6 +74,7 @@ On Windows, double the backslashes (`\\`). Quit Claude Desktop completely (taskb
 - *"Check the status of the Impresso server."*
 - *"How many articles mention the Spanish flu per year, from 1915 to 1922?"*
 - *"Which newspapers mention Bir Hakeim in June 1942? Spellings: Hakeim, Hacheim, Hakim."*
+- *"Find images whose caption mentions goumiers."* (press images, no quota)
 - **+** menu in the message box → `impresso` → prompt **Une personne dans la presse** ("A person in the press"), with for example `nom` (surname) = Guisan, `prenom` (first name) = Henri, `periode` = 1874-1960, `wikidata_id` = Q123497.
 
 Good practice: **measure first** (counts are free), **then read** only the relevant passages. See [Account, token and quota](account-and-token.md).

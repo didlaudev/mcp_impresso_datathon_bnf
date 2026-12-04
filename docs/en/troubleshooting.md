@@ -18,6 +18,10 @@ First step: ask the assistant *"Check the status of the Impresso server"* (`impr
 | `acces_distant` (remote access) | HTTP client seen as remote → run it on the same machine; with WSL / Docker, declare the network in `MCP_CLIENTS_LOCAUX` (see [Clients](clients.md#wsl-and-docker)) |
 | `inspecteur.py`: Node.js too old | install Node.js 22.19 or later (LTS) |
 | In the Inspector, **Get Prompt** button not visible | official 2.13.0 launched → drop `--officiel`, check that `inspector/*.tgz` is present |
+| `impresso_images_similaires`: file not found | the image must be on the **server's** computer: full path, or the name of a file in the server's `images/` folder; an image pasted into the conversation is not passed to the server |
+| `impresso_images_similaires`: `Pillow` missing | dependency added in 1.2.0 → re-run `install.bat` / `install.sh` |
+| `impresso_images_similaires` answers "incomplet" (incomplete) | search running in the background → re-run the same call 30 to 60 s later; narrowing the period or the newspapers (under 2,000 images) speeds it up |
+| Gallica image or link that does not open from a script (error 403) | Gallica refuses programs (Cloudflare protection) → open the links in a browser |
 | `fichier` (file) vault although a keyring exists (Linux) | no graphical session or locked keyring → open a desktop session, or force `IMPRESSO_COFFRE=trousseau` |
 
 ## Running server versions
@@ -34,7 +38,7 @@ The running version is shown in `impresso_status` (`version`, `demarre_le`), at 
 
 ## Starting from scratch
 
-- Cache and exports: delete `cache_impresso.sqlite` and the `exports/` folder (with servers stopped).
+- Cache and exports: delete `cache_impresso.sqlite` and the `exports/` folder (with servers stopped). The `images/` folder holds your own images: the server writes nothing there.
 - Account: `setup_token.py --oublier`, then `setup_token.py --compte`.
 - Python environment: delete `.venv`, then re-run `install.bat` / `install.sh`.
 

@@ -74,6 +74,7 @@ Sous Windows, doubler les barres obliques inverses (`\\`). Quitter complètement
 - *« Vérifie l'état du serveur Impresso. »*
 - *« Combien d'articles parlent de la grippe espagnole par année, de 1915 à 1922 ? »*
 - *« Dans quels journaux parle-t-on de Bir Hakeim en juin 1942 ? Graphies : Hakeim, Hacheim, Hakim. »*
+- *« Cherche les images dont la légende parle de goumiers. »* (images de presse, sans quota)
 - Menu **+** de la zone de saisie → `impresso` → prompt **Une personne dans la presse**, avec par exemple `nom` = Guisan, `prenom` = Henri, `periode` = 1874-1960, `wikidata_id` = Q123497.
 
 Bonne pratique : **mesurer d'abord** (comptages, gratuits), **lire ensuite** les seuls passages utiles. Voir [Compte, jeton et quota](compte-et-jeton.md).

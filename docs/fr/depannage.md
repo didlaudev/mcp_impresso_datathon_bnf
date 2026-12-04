@@ -18,6 +18,10 @@ Premier réflexe : demander à l'assistant *« Vérifie l'état du serveur Impre
 | `acces_distant` | client HTTP vu comme distant → le lancer sur la même machine ; sous WSL / Docker, déclarer le réseau dans `MCP_CLIENTS_LOCAUX` (voir [Clients](clients.md#wsl-et-docker)) |
 | `inspecteur.py` : Node.js trop ancien | installer Node.js 22.19 ou plus récent (LTS) |
 | Dans l'inspecteur, bouton **Get Prompt** invisible | version officielle 2.13.0 lancée → retirer `--officiel`, vérifier la présence de `inspector/*.tgz` |
+| `impresso_images_similaires` : fichier introuvable | l'image doit être sur l'ordinateur **du serveur** : chemin complet, ou nom d'un fichier du dossier `images/` du serveur ; une image collée dans la conversation n'est pas transmise au serveur |
+| `impresso_images_similaires` : `Pillow` manquant | dépendance ajoutée en 1.2.0 → relancer `install.bat` / `install.sh` |
+| `impresso_images_similaires` répond « incomplet » | recherche en cours en arrière-plan → relancer le même appel 30 à 60 s plus tard ; restreindre la période ou les journaux (moins de 2 000 images) l'accélère |
+| Image ou lien Gallica qui ne s'ouvre pas depuis un script (erreur 403) | Gallica refuse les programmes (protection Cloudflare) → ouvrir les liens dans un navigateur |
 | Coffre `fichier` alors qu'un trousseau existe (Linux) | pas de session graphique ou trousseau verrouillé → ouvrir une session de bureau, ou imposer `IMPRESSO_COFFRE=trousseau` |
 
 ## Version active des serveurs
@@ -34,7 +38,7 @@ La version active se lit dans `impresso_status` (`version`, `demarre_le`), sur `
 
 ## Repartir de zéro
 
-- Cache et exports : supprimer `cache_impresso.sqlite` et le dossier `exports/` (serveurs arrêtés).
+- Cache et exports : supprimer `cache_impresso.sqlite` et le dossier `exports/` (serveurs arrêtés). Le dossier `images/` contient vos propres images : le serveur n'y écrit rien.
 - Compte : `setup_token.py --oublier`, puis `setup_token.py --compte`.
 - Environnement Python : supprimer `.venv`, puis relancer `install.bat` / `install.sh`.
 

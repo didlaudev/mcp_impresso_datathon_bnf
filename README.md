@@ -13,7 +13,8 @@ It builds on the official [`impresso-py`](https://github.com/impresso/impresso-p
 - **Follow how dispatches spread**: the same text reprinted from one newspaper to another, delays, agencies and official communiqués cited.
 - **Use named entities**: people, places and organisations linked to Wikidata, mention distribution by year or decade, checks on namesakes (forms read, age at the date) and dates.
 - **Semantic search**: by meaning only, or **hybrid** (articles containing a word, ranked by meaning, long articles assessed on their passages); **entity recognition** on free text.
-- **Guided prompts** (topic search, person, press review) and **resources** (guide, quota, cache, exports).
+- **Press images**, without quota: search in captions, by image type (portrait, map, cartoon…), newspaper, date, front page or issue; permanent Gallica links for BnF titles; **similar images** to a description, a corpus image or a **personal photo** (same subject, or the same photo reprinted from one newspaper to another).
+- **Guided prompts** (topic search, person, press review, iconography of a subject) and **resources** (guide, quota, cache, exports).
 - **Impresso account stored once** in the system vault: the token (8 h) renews itself, and the monthly quota is estimated.
 - **Local cache**: an article already read does not count against the quota again.
 - **stdio** (Claude Desktop) or **HTTP**; Windows, macOS, Linux, WSL.
@@ -48,11 +49,11 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | [Installation](docs/en/installation.md) | Windows, macOS, Linux, WSL; Python and Node.js |
 | [Account, token and quota](docs/en/account-and-token.md) | Credential vault, automatic renewal, quota, plans, cache |
 | [Clients](docs/en/clients.md) | Claude Desktop, HTTP server, local and remote clients, security |
-| [Tools](docs/en/tools.md) | The 12 tools, their parameters, example requests |
+| [Tools](docs/en/tools.md) | The 15 tools, their parameters, example requests |
 | [Prompts and resources](docs/en/prompts-and-resources.md) | Guided requests, resources, test examples |
 | [MCP Inspector](docs/en/inspector.md) | Test the server in the browser; modified build included |
 | [Troubleshooting](docs/en/troubleshooting.md) | Common problems and fixes |
-| [Tutorials](tutorial/) | PDF: [Guide: researching Impresso with the MCP server](tutorial/guide-researching-impresso-bir-hakeim-guisan.pdf) (an event, Bir Hakeim; a person, Henri Guisan); case study [Bir Hakeim (June 1942) and the fate of the French prisoners in the press](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) (in French) |
+| [Tutorials](tutorial/) | PDF: [Guide: researching Impresso with the MCP server](tutorial/guide-researching-impresso-bir-hakeim-guisan.pdf) (an event, Bir Hakeim; a person, Henri Guisan; an image, the May 1941 cabinet meeting); case study [Bir Hakeim (June 1942) and the fate of the French prisoners in the press](tutorial/bir-hakeim-1942-prisonniers-presse-impresso.pdf) (in French) |
 | [Changelog](CHANGELOG.md) | |
 
 ## Repository contents
@@ -73,7 +74,7 @@ Full walkthrough: [docs/en/quickstart.md](docs/en/quickstart.md).
 | `releases/` | GitHub release notes, one file per version |
 | `inspector/` | **modified build** of MCP Inspector 2.13.0 ([details](inspector/README.md)) |
 
-Never published (see `.gitignore`): the `.venv` environment, the `cache_impresso.sqlite` cache, the `exports/` folder, tokens and credentials.
+Never published (see `.gitignore`): the `.venv` environment, the `cache_impresso.sqlite` cache, the `exports/` folder, the `images/` folder (personal images to compare with the corpus), tokens and credentials.
 
 ## Language
 
@@ -89,6 +90,7 @@ This server is an **experimental project**. It has not undergone a complete test
 - failed or refused calls to the Impresso API: service unavailability, HTTP errors, authentication refusals, rate limiting;
 - long response times: semantic search can take from a few seconds to three minutes on Impresso's side; the server then returns an "incomplet" (incomplete) answer and finishes in the background, and the same call must be made again;
 - incomplete or approximate results: semantic search relies on an approximate index, and articles with insufficient OCR quality or too short a text are not included in it (hybrid mode lists them separately); the namesake check and source detection rely on heuristics;
+- for images: an approximate classification (Impresso only fills in the visual content and the image type), Swiss and Luxembourg titles with neither caption nor preview, and similar images to be checked by eye (a different photo with the same composition may pass the "candidate" threshold);
 - a gap between the number of articles reported for an entity and the number search can reach (Impresso's entity index);
 - a gap between the estimated quota and actual consumption: the API does not report the quota, and the server estimates it from its own reads only;
 - large responses that may exceed the capacity of the client or the model.

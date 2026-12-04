@@ -2,13 +2,43 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.2.0 — 2026-12-04
+
+Version publique. Elle regroupe les versions de développement 1.1.01 à 1.1.10 (détail ci-dessous). Thème : **images de presse**. Aucune recherche d'image ne consomme de quota.
+
+### Nouveautés
+- **Nouvel outil `impresso_gallica`** (13 outils) : à partir d'une URL IIIF Gallica (aperçu d'image Impresso, page, `info.json`), d'un lien `gallica.bnf.fr/ark:/12148/…` ou d'un ARK seul, donne le **lien permanent** (ARK, à citer), la visionneuse et le zoom à la bonne page, l'image seule (réduite et en pleine résolution), la page entière, le document, le manifeste IIIF et la notice. Calcul local, sans appel réseau. `impresso_article` donne aussi ces liens pour les titres BnF.
+- **Nouvel outil `impresso_images`** (14 outils) : recherche dans les **légendes** (expression, variantes en OU, noms composés traités comme une expression), **type d'image** en français (portrait, scène, carte, carte géopolitique, caricature, paysage, bande dessinée, graphique, plan, météo…), journaux, dates, **une**, **numéro** (toutes les images d'un numéro) ; **répartitions** par type, journal, année ; pour chaque image : date, journal, page, légende, type, liens Gallica (titres BnF) ou lien vers l'article (titres suisses et luxembourgeois).
+- **Nouvel outil `impresso_images_similaires`** (15 outils) : images proches d'une **description**, d'une **image du corpus** ou d'une **image personnelle** (fichier sur l'ordinateur du serveur, dossier `images` par défaut) ; mode **`sujet`** (OpenCLIP : même sujet) ou **`apparence`** (DINOv2 : même photo reprise ailleurs, recadrée) ; mêmes filtres qu'`impresso_images` ; cosinus réel de chaque image ; repères `meme_photo_probable` (≥ 0,92) et, pour une image personnelle, `meme_photo_candidate` (≥ 0,88, à confirmer à l'œil) ; recherche en arrière-plan avec cache.
+- **Classement exact jusqu'à 2 000 images** (`MCP_IMAGES_EXHAUSTIF_MAX`) : l'API applique les filtres après la sélection des plus proches voisins ; le serveur lit alors tout le sous-ensemble filtré, **sans pagination** (découpage par dates, journal par journal pour les jours chargés), et le classe lui-même. Au-delà, recherche approchée à nombre de voisins croissant.
+- **Envoi d'une image personnelle** : réduction automatique avant l'envoi (1 024 pixels de côté, JPEG de 700 Ko au plus), orientation des photos de téléphone corrigée, TIFF, WebP, PNG, GIF et BMP convertis ; fichier lu jusqu'à 50 Mo. Pillow ajouté à `requirements.txt`. Le dossier `images` est ignoré par Git.
+- **Nouveau prompt `iconographie`** (« Iconographie d'un sujet », 4 prompts) : méthode guidée en six étapes, des légendes aux reprises d'une même photo, avec crédits d'agence, synthèse et limites.
+- **`inspecteur.py --cli --cli-complet`** : test complet par MCP Inspector, sans quota, en 12 étapes (outils, prompts, ressources et modèles, quota, prompt `iconographie`, `impresso_status`, `impresso_gallica`, `impresso_images`, `impresso_images_similaires` dont l'envoi d'une image générée d'environ 6 Mo), avec **résultats attendus** : un résultat vide ou incomplet est signalé « RÉSULTAT INATTENDU ».
+- Guide intégré : rubriques « Images » et « Images par le sens » ; citer les titres BnF avec le lien permanent Gallica.
+- `tests/verifier.py` vérifie les 4 prompts, dont `iconographie`.
+- Tutoriels : le guide de recherche (français et anglais) ajoute un troisième cas, une image — la photo du conseil des ministres de mai 1941 retrouvée à partir d'un tirage.
+
+### Limites de l'API contournées par le serveur
+- `term` combiné à l'exclusion des non-images, et filtre de numéro combiné à cette exclusion : liste vide ; filtrage par la légende (`title`) ou par le serveur.
+- Noms composés découpés en mots reliés par OU : mis entre guillemets.
+- Ordre instable des images d'une page à l'autre (doublons et images manquantes) : lecture sans pagination.
+- Images de plus d'environ 1 Mo refusées (HTTP 413) : réduction avant l'envoi.
+- Gallica refuse les requêtes d'un programme (protection Cloudflare) : les liens sont calculés localement et s'ouvrent dans un navigateur ; le serveur ne télécharge rien depuis Gallica.
+
+### Points d'attention
+- Seuls le contenu visuel et le type d'image sont classés par Impresso ; la classification reste approximative.
+- Titres BnF : légende et aperçu Gallica, pas de lien vers l'article. Titres suisses et luxembourgeois : lien vers l'article, ni légende ni aperçu (droits).
+- Un tirage personnel comparé à une reproduction de presse donne des cosinus plus bas (trame, papier) : au seuil candidat (0,88), une photo différente mais de même composition peut apparaître ; vérifier à l'œil.
+
+*Détail des versions de développement 1.1.01 à 1.1.10 :*
+
 ## 1.1.10 — 2026-12-04 (développement)
 
 Corrections après le premier test réel d'une image personnelle (un tirage du conseil des ministres de mai 1941, retrouvé dans *L'Œuvre* du 18/05/1941 et ses reprises suisses).
 - **Réduction automatique de l'image avant l'envoi** (`impresso_images_similaires`, paramètre `fichier`) : l'API refusait l'original (HTTP 413, « Request Entity Too Large ») — un JPEG de 1,6 Mo, soit 2,1 Mo encodé, alors que le serveur annonçait 10 Mo. L'image est maintenant réduite à 1 024 pixels de côté et réencodée en JPEG (700 Ko au plus, en pratique 100 à 250 Ko) ; orientation des photos de téléphone corrigée, transparence posée sur fond blanc ; TIFF, WebP, PNG, GIF et BMP convertis. La réponse indique la taille d'origine et la taille envoyée. Fichier lu jusqu'à 50 Mo.
 - **Dossier `images` par défaut** : `fichier="photo_test_1.jpg"` suffit pour une image déposée dans le dossier `images` du serveur (ignoré par Git) ; un chemin complet reste possible.
 - **Seuil « même photo candidate »** pour une image personnelle en mode `apparence` : 0,88 (`meme_photo_candidate`), en plus de `meme_photo_probable` (0,92). La trame d'impression et le papier abaissent le cosinus entre un tirage et une reproduction de presse (0,91 à 0,94 constatés pour la même photo).
-- **`inspecteur.py --cli --cli-complet`** : nouvelle étape d'envoi d'une image générée à la volée (3 000 × 2 000 pixels, environ 3 Mo, sans question de droits), qui vérifie l'envoi et la réduction (12 étapes).
+- **`inspecteur.py --cli --cli-complet`** : nouvelle étape d'envoi d'une image générée à la volée (3 000 × 2 000 pixels, environ 6 Mo, sans question de droits), qui vérifie l'envoi et la réduction (12 étapes).
 - `requirements.txt` : Pillow ajouté explicitement (déjà présent comme dépendance indirecte).
 
 ## 1.1.09 — 2026-12-04 (développement)
@@ -245,6 +275,76 @@ Première version publique. Elle regroupe les versions de développement 0.2 à 
 ---
 
 <a id="english"></a>
+
+## 1.2.0 — 2026-12-04
+
+Public release. It brings together development versions 1.1.01 to 1.1.10 (details below). Theme: **press images**. Image searches use no quota.
+
+### New
+- **New tool `impresso_gallica`** (13 tools): from a Gallica IIIF URL (Impresso image preview, page, `info.json`), a `gallica.bnf.fr/ark:/12148/…` link or a bare ARK, gives the **permanent link** (ARK, to cite), the viewer and zoom at the right page, the image alone (reduced and full resolution), the whole page, the document, the IIIF manifest and the catalogue record. Computed locally, no network call. `impresso_article` also gives these links for BnF titles.
+- **New tool `impresso_images`** (14 tools): search in **captions** (phrase, OR variants, compound place names treated as a phrase), **image type** in French (portrait, scene, carte, carte_geopolitique, caricature, paysage, bande_dessinee, graphique, plan, meteo…), newspapers, dates, **front page**, **issue** (all images of an issue); **breakdowns** by type, newspaper, year; for each image: date, newspaper, page, caption, type, Gallica links (BnF titles) or link to the article (Swiss and Luxembourg titles).
+- **New tool `impresso_images_similaires`** (15 tools): images close to a **description**, a **corpus image** or a **personal image** (file on the server's computer, `images` folder by default); **`sujet`** mode (OpenCLIP: same subject) or **`apparence`** mode (DINOv2: the same photo reprinted elsewhere, cropped); same filters as `impresso_images`; true cosine of each image; `meme_photo_probable` flag (≥ 0.92) and, for a personal image, `meme_photo_candidate` (≥ 0.88, to be checked by eye); background search with cache.
+- **Exact ranking up to 2,000 images** (`MCP_IMAGES_EXHAUSTIF_MAX`): the API applies filters after selecting the nearest neighbours; the server then reads the whole filtered subset, **without pagination** (split by dates, newspaper by newspaper on busy days), and ranks it itself. Beyond that, approximate search with a growing number of neighbours.
+- **Sending a personal image**: automatic reduction before sending (1,024 pixels on the long side, JPEG of at most 700 KB), phone photo orientation fixed, TIFF, WebP, PNG, GIF and BMP converted; files read up to 50 MB. Pillow added to `requirements.txt`. The `images` folder is ignored by Git.
+- **New prompt `iconographie`** ("Iconography of a subject", 4 prompts): a guided six-step method, from captions to reprints of the same photo, with agency credits, summary and limits.
+- **`inspecteur.py --cli --cli-complet`**: full test through MCP Inspector, no quota, in 12 steps (tools, prompts, resources and templates, quota, `iconographie` prompt, `impresso_status`, `impresso_gallica`, `impresso_images`, `impresso_images_similaires` including sending a generated image of about 6 MB), with **expected results**: an empty or incomplete result is reported as "RÉSULTAT INATTENDU" (unexpected result).
+- Built-in guide: "Images" and "Images by meaning" sections; cite BnF titles with the permanent Gallica link.
+- `tests/verifier.py` checks the 4 prompts, including `iconographie`.
+- Tutorials: the research guide (English and French) adds a third case, an image — the photo of the May 1941 cabinet meeting found from a print.
+
+### API limits worked around by the server
+- `term` combined with the exclusion of non-images, and the issue filter combined with that exclusion: empty list; filtered through the caption (`title`) filter or by the server.
+- Compound names split into words joined by OR: wrapped in quotes.
+- Unstable image order from one page to the next (duplicates and missing images): reading without pagination.
+- Images over about 1 MB refused (HTTP 413): reduced before sending.
+- Gallica refuses requests from programs (Cloudflare protection): links are computed locally and open in a browser; the server downloads nothing from Gallica.
+
+### Things to keep in mind
+- Impresso only classifies the visual content and the image type; the classification remains approximate.
+- BnF titles: caption and Gallica preview, no link to the article. Swiss and Luxembourg titles: link to the article, neither caption nor preview (rights).
+- A personal print compared with a press reproduction gives lower cosines (halftone, paper): at the candidate threshold (0.88), a different photo with the same composition may appear; check by eye.
+
+*Details of development versions 1.1.01 to 1.1.10:*
+
+## 1.1.10 — 2026-12-04 (development)
+
+- Automatic reduction of a personal image before sending (the API refused a 1.6 MB JPEG with HTTP 413); default `images` folder; `meme_photo_candidate` threshold (0.88) in `apparence` mode; new Inspector step sending a generated image of about 6 MB; Pillow in `requirements.txt`.
+
+## 1.1.09 — 2026-12-04 (development)
+
+- `impresso_images` with an issue (`numero=...`) returned nothing with `images_seulement=True` (0 images instead of 9): non-images now filtered by the server. `inspecteur.py --cli --cli-complet` checks expected results.
+
+## 1.1.08 — 2026-12-04 (development)
+
+- New `iconographie` prompt; full MCP Inspector test (`inspecteur.py --cli --cli-complet`) with a per-step summary.
+
+## 1.1.07 — 2026-12-04 (development)
+
+- Exact ranking of `impresso_images_similaires` fixed: unstable API pagination had missed the reprint of the May 1941 cabinet meeting photo in the *Gazette de Lausanne*. New reading without pagination (date bisection); number of images actually read and `manquantes` reported.
+
+## 1.1.06 — 2026-12-03 (development)
+
+- Compound names in captions searched as a phrase; exact ranking up to 2,000 images; `apparence` approximate search limited to 300 neighbours.
+
+## 1.1.05 — 2026-12-03 (development)
+
+- New tool `impresso_images_similaires` (15 tools): description, corpus image or personal image; `sujet` and `apparence` modes; workaround for the API's late filtering.
+
+## 1.1.04 — 2026-12-03 (development)
+
+- `impresso_images` returned 0 images for a caption search with the default setting: single words and variants now go through the caption (`title`) filter.
+
+## 1.1.03 — 2026-12-03 (development)
+
+- New tool `impresso_images` (14 tools): captions, image types in French, newspapers, dates, front page, issue, breakdowns, Gallica links.
+
+## 1.1.02 — 2026-12-03 (development)
+
+- New tool `impresso_gallica` (13 tools); Gallica block in `impresso_article`.
+
+## 1.1.01 — 2026-12-03 (development)
+
+- Exploration of the images API (scripts outside the repository), no server change.
 
 ## 1.1.0 — 2026-11-07
 

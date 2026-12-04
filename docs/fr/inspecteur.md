@@ -30,6 +30,7 @@ inspecteur.py                       # les deux connexions (défaut)
 inspecteur.py --mode stdio          # stdio seulement, sans serveur HTTP
 inspecteur.py --mode http --demarrer --cle une-cle-longue
 inspecteur.py --cli                 # test sans navigateur : liste des outils de chaque connexion
+inspecteur.py --cli --cli-complet   # test complet sans navigateur (12 étapes, sans quota)
 inspecteur.py --officiel            # version officielle de l'inspecteur
 ```
 
@@ -49,10 +50,30 @@ Choisir une connexion, puis **Connect**. Dans les deux cas le serveur voit un **
 - La clé HTTP éventuelle (`--cle`) figure dans le fichier de session le temps de l'exécution.
 - `inspecteur.py` signale un serveur HTTP **périmé** (lancé avant une mise à jour) avant d'ouvrir l'interface.
 
+## Test complet sans navigateur
+
+`inspecteur.py --cli --cli-complet` passe par MCP Inspector en ligne de commande, pour chaque connexion, les 12 étapes suivantes, **sans consommer de quota** :
+
+| Étape | Résultat attendu |
+|---|---|
+| liste des outils | 15 outils |
+| liste des prompts | prompt `iconographie` présent |
+| liste des ressources et modèles de ressources | 5 ressources, 2 modèles |
+| lecture de `impresso://quota` | quota lisible |
+| prompt `iconographie` | demande produite |
+| `impresso_status` | jeton valide |
+| `impresso_gallica` (sans réseau) | lien permanent Gallica exact |
+| `impresso_images` : images d'un numéro | 9 images (*Le Matin*, 15/03/1905) |
+| `impresso_images` : légende « goumiers » | 28 images |
+| `impresso_images_similaires` sans filtre | 3 images |
+| `impresso_images_similaires` avec envoi d'image | image générée à la volée (3 000 × 2 000 pixels, environ 6 Mo, sans question de droits), réduite par le serveur avant l'envoi |
+
+Chaque étape donne une ligne de résumé ; le bilan distingue « réussi », « RÉSULTAT INATTENDU » (résultat vide ou incomplet), « ERREUR DE L'OUTIL » (erreur renvoyée dans la réponse, que le code de sortie ne montre pas) et « ÉCHEC ». Les résultats attendus dépendent du corpus d'Impresso : un écart peut venir d'une mise à jour de leur côté. `--cli` seul garde son comportement (liste des outils).
+
 ## Dans l'interface
 
 - **Tools** : choisir un outil, remplir les paramètres, *Run Tool*. Commencer par `impresso_status`.
-- **Prompts** : choisir un prompt, remplir les champs, *Get Prompt* (voir les [exemples de test](prompts-et-ressources.md#exemple-de-test--personne_dans_la_presse)).
+- **Prompts** : choisir un prompt, remplir les champs, *Get Prompt* (voir les [exemples de test](prompts-et-ressources.md#exemple-de-test--personne_dans_la_presse), dont celui d'[`iconographie`](prompts-et-ressources.md#exemple-de-test--iconographie)).
 - **Resources** : *List Resources* ou *List Templates* ; dans un modèle, taper le début d'une valeur pour voir les suggestions.
 - Après une mise à jour de `server.py` : *Disconnect* puis *Connect* pour relancer le serveur stdio.
 

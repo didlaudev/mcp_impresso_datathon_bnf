@@ -30,6 +30,7 @@ inspecteur.py                       # both connections (default)
 inspecteur.py --mode stdio          # stdio only, no HTTP server
 inspecteur.py --mode http --demarrer --cle a-long-key
 inspecteur.py --cli                 # no browser: list the tools of each connection
+inspecteur.py --cli --cli-complet   # full test without a browser (12 steps, no quota)
 inspecteur.py --officiel            # official Inspector release
 ```
 
@@ -49,10 +50,30 @@ Choose a connection, then **Connect**. In both cases the server sees a **local c
 - The HTTP key, if any (`--cle`), is in the session file while the script runs.
 - `inspecteur.py` reports a **stale** HTTP server (started before an update) before opening the interface.
 
+## Full test without a browser
+
+`inspecteur.py --cli --cli-complet` runs the following 12 steps through MCP Inspector on the command line, for each connection, **without using any quota**:
+
+| Step | Expected result |
+|---|---|
+| tool list | 15 tools |
+| prompt list | `iconographie` prompt present |
+| resource list and resource templates | 5 resources, 2 templates |
+| reading `impresso://quota` | quota readable |
+| `iconographie` prompt | request generated |
+| `impresso_status` | valid token |
+| `impresso_gallica` (no network) | exact permanent Gallica link |
+| `impresso_images`: images of an issue | 9 images (*Le Matin*, 15 March 1905) |
+| `impresso_images`: caption "goumiers" | 28 images |
+| `impresso_images_similaires` without filters | 3 images |
+| `impresso_images_similaires` sending an image | image generated on the fly (3,000 × 2,000 pixels, about 6 MB, no rights issue), reduced by the server before sending |
+
+Each step prints a one-line summary; the final report distinguishes "réussi" (passed), "RÉSULTAT INATTENDU" (unexpected result: empty or incomplete), "ERREUR DE L'OUTIL" (tool error returned in the response, which the exit code does not show) and "ÉCHEC" (failure). Expected results depend on Impresso's corpus: a difference may come from an update on their side. `--cli` alone keeps its behaviour (tool list).
+
 ## In the interface
 
 - **Tools**: choose a tool, fill in the parameters, *Run Tool*. Start with `impresso_status`.
-- **Prompts**: choose a prompt, fill in the fields, *Get Prompt* (see the [test examples](prompts-and-resources.md#test-example-personne_dans_la_presse)).
+- **Prompts**: choose a prompt, fill in the fields, *Get Prompt* (see the [test examples](prompts-and-resources.md#test-example-personne_dans_la_presse), including the one for [`iconographie`](prompts-and-resources.md#test-example-iconographie)).
 - **Resources**: *List Resources* or *List Templates*; in a template, type the start of a value to see suggestions.
 - After updating `server.py`: *Disconnect* then *Connect* to restart the stdio server.
 
