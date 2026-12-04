@@ -2,6 +2,12 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.08 — 2026-12-04 (développement)
+
+- **Nouveau prompt `iconographie`** (« Iconographie d'un sujet », 4 prompts) : recherche guidée des images d'un sujet, d'un lieu ou d'une personne, sans quota. Méthode en six étapes : légendes et répartitions (`impresso_images`), liste avec liens Gallica, recherche par le sens (`impresso_images_similaires`, mode sujet, sous 2 000 images pour un classement exact), reprises d'une même photo (mode apparence), crédits d'agence, synthèse et limites (titres suisses sans légende ni aperçu, classification approximative, images de propagande). Paramètres : sujet, variantes, date_debut, date_fin, journaux, types_image, description.
+- **`inspecteur.py --cli --cli-complet`** : test complet par MCP Inspector, sans quota — listes des outils, prompts, ressources et modèles de ressources ; lecture de `impresso://quota` ; prompt `iconographie` ; outils `impresso_status`, `impresso_gallica`, `impresso_images` (numéro, répartition) et `impresso_images_similaires`. Une ligne de résumé par étape et un bilan qui distingue « réussi », « ERREUR DE L'OUTIL » (erreur renvoyée dans la réponse, que le code de sortie ne montre pas) et « ÉCHEC ». `--cli` seul garde son comportement (liste des outils).
+- Message d'accueil de l'interface web : onglets Tools (15 outils), Prompts (dont « iconographie ») et Resources.
+
 ## 1.1.07 — 2026-12-04 (développement)
 
 - **Correctif du classement exact d'`impresso_images_similaires`** : une recherche annoncée « exhaustive sur 2 000 images » avait manqué la reprise de la photo du conseil des ministres de mai 1941 dans la *Gazette de Lausanne* (26/05/1941). Cause : l'API ne renvoie pas les images dans un ordre stable d'un appel à l'autre ; lues page par page, certaines revenaient deux fois et d'autres jamais (simulation : 1 271 images différentes sur 2 000).

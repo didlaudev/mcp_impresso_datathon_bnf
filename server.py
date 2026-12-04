@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.07 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.08 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -31,7 +31,7 @@ Outils :
   impresso_images_similaires  images proches d'une description, d'une image du corpus
                        ou d'une image personnelle (même sujet ou même apparence)
 
-Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse
+Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse, iconographie
 Ressources : impresso://guide, impresso://journaux, impresso://quota,
   impresso://cache, impresso://article/{identifiant}, impresso://exports,
   impresso://exports/{fichier}
@@ -162,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.07 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.08 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -4294,7 +4294,7 @@ GUIDE = """# Serveur MCP Impresso — guide d'utilisation pour l'assistant
   impresso://article/<identifiant> — texte d'un article DÉJÀ LU, sans quota
     (identifiant de la forme EXP-1941-11-24-a-i0005 ; liste : impresso://cache) ;
   impresso://exports/<fichier> — contenu d'un export (liste : impresso://exports).
-- Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse.
+- Prompts : recherche_presse, personne_dans_la_presse, revue_de_presse, iconographie.
 
 ## Pièges connus
 - OCR bruité : un nom peut être coupé, mal lu, ou en majuscules ; élargir les variantes.
@@ -4647,6 +4647,57 @@ def prompt_revue_de_presse(evenement: str, date: str, variantes: str = "",
         "pas les mêmes mots.\n"
         "6. Présente un tableau (journal, pays, date, agence, angle, lien) puis une synthèse "
         "avec citations courtes et références.\n"
+    )
+
+
+@mcp.prompt(name="iconographie", title="Iconographie d'un sujet",
+            description="Recherche guidée des images de presse sur un sujet, un lieu ou une "
+                        "personne : légendes, types d'images, répartitions, images semblables par "
+                        "le sens, reprises d'une même photo, crédits d'agence et liens Gallica. "
+                        "Sans quota.")
+def prompt_iconographie(sujet: str, variantes: str = "", date_debut: str = "",
+                        date_fin: str = "", journaux: str = "", types_image: str = "",
+                        description: str = "") -> str:
+    return (
+        "Établis l'iconographie de ce sujet dans la presse historique avec les outils d'images "
+        "du serveur Impresso (aucune lecture de texte : pas de quota).\n\n"
+        "Paramètres :\n"
+        + _ligne("Sujet, lieu ou personne", sujet)
+        + _ligne("Graphies / variantes / lieux voisins", variantes)
+        + _ligne("Du", date_debut) + _ligne("Au", date_fin)
+        + _ligne("Journaux", journaux)
+        + _ligne("Types d'images", types_image)
+        + _ligne("Description visuelle de l'image cherchée", description) +
+        "\nMéthode :\n"
+        "1. LÉGENDES : complète les variantes (OCR, accents, pluriels, noms de lieux voisins ; "
+        "un nom composé comme « Sully-sur-Loire » est cherché tel quel) puis "
+        "impresso_images(term=..., variantes=..., dates, repartition='journal') : effectifs par "
+        "journal, puis repartition='annee' et repartition='type'. ATTENTION : seuls les titres "
+        "BnF (Le Matin, Le Petit Parisien, L'Œuvre, Excelsior, L'Ouest-Éclair…) ont des légendes ; "
+        "les titres suisses et luxembourgeois n'en ont pas et n'apparaissent jamais dans une "
+        "recherche par légende. Écarte les faux résultats (homonymes, noms de personnes, rues).\n"
+        "2. LISTE les images retenues (order_by='date'), avec type_image si utile (portrait, "
+        "scene, carte, caricature…) : date, journal, page, légende, type, et le LIEN PERMANENT "
+        "Gallica de chacune (à citer) ou, pour un titre suisse, le lien vers l'article.\n"
+        "3. PAR LE SENS : impresso_images_similaires(texte=<description visuelle, de préférence "
+        "en anglais>, mode='sujet') avec la période et les journaux, pour trouver des images "
+        "SANS légende utile, y compris dans les titres suisses. Resserre les filtres pour rester "
+        "sous 2 000 images (classement exact) ; si la réponse est « incomplet », relance le même "
+        "appel 30 à 60 s plus tard. Le modèle reconnaît une scène (défilé, carte, tablée), pas "
+        "l'identité des personnes : vérifie chaque image retenue par sa légende ou en l'ouvrant.\n"
+        "4. REPRISES : pour les 2 ou 3 images principales, "
+        "impresso_images_similaires(image_id=..., mode='apparence') sur quelques semaines autour "
+        "de la date : même photo publiée ailleurs (meme_photo_probable), avec dates et délais de "
+        "reprise entre journaux et pays.\n"
+        "5. CRÉDITS : relève dans les légendes les crédits photographiques (agences : Fulgur, "
+        "Nora, Safara, LAPI, T.A.S., D.N.P., A.B.C., Keystone… ; l'OCR les déforme souvent) et "
+        "compare-les d'une reprise à l'autre.\n"
+        "6. RÉDIGE : tableau chronologique (date, journal, page, type, légende résumée, crédit, "
+        "lien Gallica ou article), puis une synthèse : ce que montrent les images, qui les "
+        "diffuse, comment elles circulent. Termine par les limites : couverture des titres "
+        "(dates de début et de fin dans Impresso), absence de légende et d'aperçu pour les titres "
+        "suisses et luxembourgeois, classification automatique approximative, images de "
+        "propagande à présenter comme telles.\n"
     )
 
 

@@ -9,6 +9,9 @@ mode de connexion sur la page d'accueil : stdio OU HTTP.
     python inspecteur.py --cle ma-cle     si le serveur HTTP exige une clé (MCP_CLE)
     python inspecteur.py --url http://127.0.0.1:8080/mcp
     python inspecteur.py --cli            test en ligne de commande (liste des outils de chaque connexion)
+    python inspecteur.py --cli --cli-complet
+                                          test complet : outils, prompts, ressources, outils d'images
+                                          (aucune lecture de texte : pas de quota), puis un bilan
 
 Dans l'interface, la liste des serveurs propose :
   « impresso-stdio » : l'inspecteur lance lui-même server.py, comme Claude Desktop ;
@@ -58,6 +61,37 @@ def commande_inspecteur(npx: str, officiel: bool) -> list[str]:
         return [npx, "-y", "--package", str(PAQUET_CORRIGE), "mcp-inspector"]
     return [npx, "-y", PAQUET]
 NODE_MIN = (22, 19)
+
+# Étapes du test en ligne de commande (--cli : la première ; --cli --cli-complet :
+# toutes). Aucune ne lit de texte d'article : pas de quota. Les recherches
+# d'images interrogent l'API (quelques secondes) ; impresso_gallica ne fait aucun
+# appel réseau.
+ETAPES_CLI = [
+    ("liste des outils (tools/list)", ["--method", "tools/list"]),
+    ("liste des prompts (prompts/list)", ["--method", "prompts/list"]),
+    ("liste des ressources (resources/list)", ["--method", "resources/list"]),
+    ("modèles de ressources (resources/templates/list)",
+     ["--method", "resources/templates/list"]),
+    ("ressource impresso://quota (resources/read)",
+     ["--method", "resources/read", "--uri", "impresso://quota"]),
+    ("prompt « iconographie » (prompts/get)",
+     ["--method", "prompts/get", "--prompt-name", "iconographie",
+      "--prompt-args", "sujet=goumiers", "date_debut=1907-01-01", "date_fin=1925-12-31"]),
+    ("outil impresso_status", ["--method", "tools/call", "--tool-name", "impresso_status"]),
+    ("outil impresso_gallica (sans réseau)",
+     ["--method", "tools/call", "--tool-name", "impresso_gallica", "--tool-args-json",
+      json.dumps({"source": "https://gallica.bnf.fr/iiif/ark:/12148/bpt6k567544t/f1/"
+                            "1837,1821,1375,868/max/0/default.jpg"})]),
+    ("outil impresso_images (images d'un numéro)",
+     ["--method", "tools/call", "--tool-name", "impresso_images", "--tool-args-json",
+      json.dumps({"numero": "lematin-1905-03-15-a", "limite": 3})]),
+    ("outil impresso_images (répartition par type, légende « goumiers »)",
+     ["--method", "tools/call", "--tool-name", "impresso_images", "--tool-args-json",
+      json.dumps({"term": "goumiers", "repartition": "type", "limite": 0})]),
+    ("outil impresso_images_similaires (sans filtre, rapide)",
+     ["--method", "tools/call", "--tool-name", "impresso_images_similaires",
+      "--tool-args-json", json.dumps({"image_id": "lematin-1905-03-15-a-i0115", "limite": 3})]),
+]
 NOM_STDIO = "impresso-stdio"
 NOM_HTTP = "impresso-http"
 
@@ -192,6 +226,78 @@ def arreter(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
+def evaluer_reponse(donnees: dict) -> tuple[str, str]:
+    """État d'une réponse MCP et résumé d'une ligne. Un outil signale ses erreurs
+    DANS sa réponse (isError, ou un champ « erreur » dans le JSON renvoyé), pas par
+    le code de sortie de l'inspecteur : on les lit donc."""
+    for cle, libelle in (("tools", "outil(s)"), ("prompts", "prompt(s)"),
+                         ("resources", "ressource(s)"), ("resourceTemplates", "modèle(s)")):
+        if isinstance(donnees.get(cle), list):
+            noms = [x.get("name") or x.get("uriTemplate") or x.get("uri") for x in donnees[cle]]
+            return "réussi", f"{len(noms)} {libelle} : " + ", ".join(str(n) for n in noms)
+    if donnees.get("isError"):
+        return "ERREUR DE L'OUTIL", json.dumps(donnees.get("content"), ensure_ascii=False)[:200]
+    if isinstance(donnees.get("messages"), list):                       # prompts/get
+        texte = " ".join(str((m.get("content") or {}).get("text", ""))
+                         for m in donnees["messages"])
+        return "réussi", f"{len(donnees['messages'])} message(s), {len(texte)} caractères : {texte[:120]}…"
+    blocs = donnees.get("content") or donnees.get("contents") or []
+    texte = " ".join(str(b.get("text", "")) for b in blocs if isinstance(b, dict))
+    try:
+        j = json.loads(texte)
+    except (ValueError, TypeError):
+        j = None
+    if isinstance(j, dict):
+        if j.get("erreur"):
+            return "ERREUR DE L'OUTIL", f"{j.get('erreur')} : {str(j.get('message', ''))[:150]}"
+        resume = []
+        for cle in ("version", "total", "methode", "lien_permanent", "visibles_sur_gallica",
+                    "jeton", "documents_lus"):
+            if cle in j:
+                resume.append(f"{cle} = {str(j[cle])[:80]}")
+        if isinstance(j.get("images"), list):
+            resume.append(f"{len(j['images'])} image(s)")
+        if isinstance(j.get("repartition"), dict):
+            resume.append(f"{len(j['repartition'].get('valeurs') or [])} valeur(s) de répartition")
+        return "réussi", " ; ".join(resume) or texte[:160]
+    return "réussi", texte[:160]
+
+
+def test_complet(base: list[str], session: Path, env: dict, modes: list[str]) -> int:
+    """--cli --cli-complet : toutes les étapes de ETAPES_CLI pour chaque connexion,
+    un résumé d'une ligne par étape, puis un bilan."""
+    bilan, code_final = [], 0
+    with tempfile.TemporaryDirectory(prefix="inspecteur-") as dossier:
+        sortie = Path(dossier) / "reponse.json"
+        for nom in ([NOM_STDIO] if "stdio" in modes else []) + ([NOM_HTTP] if "http" in modes else []):
+            for titre, args in ETAPES_CLI:
+                print(f"- {nom} : {titre} … ", end="", flush=True)
+                sortie.unlink(missing_ok=True)
+                t0 = time.time()
+                code = subprocess.call(base + ["--cli", "--config", str(session), "--server", nom,
+                                               "-q", "--output", str(sortie)] + args,
+                                       cwd=DOSSIER, env=env,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                duree = round(time.time() - t0, 1)
+                if code != 0 or not sortie.exists():
+                    etat, resume = f"ÉCHEC (code {code})", "pas de réponse (voir la console)"
+                else:
+                    try:
+                        etat, resume = evaluer_reponse(json.loads(sortie.read_text(encoding="utf-8")))
+                    except ValueError:
+                        etat, resume = "réussi", sortie.read_text(encoding="utf-8")[:160]
+                print(f"{etat} [{duree} s]\n    {resume}", flush=True)
+                bilan.append((nom, titre, etat))
+                if etat != "réussi":
+                    code_final = code_final or 1
+    print("\n=== Bilan ===")
+    for nom, titre, etat in bilan:
+        print(f"  {etat:<18} {nom} : {titre}")
+    ok = sum(1 for *_, e in bilan if e == "réussi")
+    print(f"\n{ok}/{len(bilan)} étapes réussies. Aucune lecture de texte d'article : pas de quota.")
+    return code_final
+
+
 def _sigterm_en_interruption(*_):
     raise KeyboardInterrupt
 
@@ -209,6 +315,9 @@ def main() -> int:
     p.add_argument("--demarrer", action="store_true", help="démarrer le serveur HTTP s'il ne répond pas")
     p.add_argument("--cli", action="store_true",
                    help="test en ligne de commande (liste des outils) au lieu de l'interface web")
+    p.add_argument("--cli-complet", action="store_true",
+                   help="avec --cli : teste aussi les prompts, les ressources et les outils "
+                        "d'images (aucune lecture de texte : pas de quota)")
     p.add_argument("--officiel", action="store_true",
                    help="lancer la version publiée de l'inspecteur, sans le correctif local")
     a = p.parse_args()
@@ -251,20 +360,24 @@ def main() -> int:
     env = env_inspecteur()
     try:
         if a.cli:
-            code_final = 0
-            for nom in ([NOM_STDIO] if "stdio" in modes else []) + ([NOM_HTTP] if "http" in modes else []):
-                print(f"\n=== {nom} : tools/list ===", flush=True)
-                code = subprocess.call(base + ["--cli", "--config", str(session),
-                                        "--server", nom, "--method", "tools/list"], cwd=DOSSIER, env=env)
-                print(f"--> {nom} : {'réussi' if code == 0 else f'échec (code {code})'}")
-                code_final = code_final or code
-            return code_final
+            if not a.cli_complet:      # comportement historique : la liste des outils, en entier
+                code_final = 0
+                for nom in ([NOM_STDIO] if "stdio" in modes else []) + ([NOM_HTTP] if "http" in modes else []):
+                    print(f"\n=== {nom} : tools/list ===", flush=True)
+                    code = subprocess.call(base + ["--cli", "--config", str(session),
+                                                   "--server", nom, "--method", "tools/list"],
+                                           cwd=DOSSIER, env=env)
+                    print(f"--> {nom} : {'réussi' if code == 0 else f'échec (code {code})'}")
+                    code_final = code_final or code
+                return code_final
+            return test_complet(base, session, env, modes)
 
         print("Ouverture de MCP Inspector (premier lancement : téléchargement, ~30 s)…\n"
               "Sur la page d'accueil, choisir la connexion :\n"
               + (f"  « {NOM_STDIO} » : l'inspecteur lance server.py (comme Claude Desktop)\n" if "stdio" in modes else "")
               + (f"  « {NOM_HTTP} »  : connexion au serveur HTTP {a.url}\n" if "http" in modes else "")
-              + "puis « Connect », et l'onglet « Tools ». Arrêt : Ctrl+C.\n", flush=True)
+              + "puis « Connect » : onglets « Tools » (15 outils, dont les outils d'images), « Prompts »\n"
+                "(dont « iconographie ») et « Resources ». Arrêt : Ctrl+C.\n", flush=True)
         inspecteur = subprocess.Popen(base + ["--web", "--config", str(session)],
                                       cwd=DOSSIER, env=env, start_new_session=(os.name != "nt"))
         try:
