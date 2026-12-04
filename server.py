@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.08 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.09 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -162,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.08 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.09 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3409,9 +3409,14 @@ def impresso_images(
     limite = max(0, min(int(limite or 0), 100))
     sortie: dict = {}
     if limite or not repartition:
-        params = {"limit": max(limite, 1), "offset": max(0, offset)}
-        pb = _filtres_images(termes, types, images_seulement, date_debut, date_fin,
-                             journal_id, une, numero, pour_facette=False)
+        # v1.1.09 : avec un numéro, l'exclusion des non-images par l'API vide la liste
+        # (constaté le 04/12 : lematin-1905-03-15-a, 0 image au lieu de 9) ; on lit tout
+        # le numéro (100 images au plus) et le serveur écarte lui-même les non-images.
+        local = bool(numero and images_seulement)
+        params = ({"limit": IMAGES_PAGE, "offset": 0} if local
+                  else {"limit": max(limite, 1), "offset": max(0, offset)})
+        pb = _filtres_images(termes, types, images_seulement and not local, date_debut,
+                             date_fin, journal_id, une, numero, pour_facette=False)
         if pb:
             params["filters"] = pb
         if termes and not _legende_par_filtre(termes, pour_facette=False):
@@ -3420,9 +3425,16 @@ def impresso_images(
             params["order_by"] = order_by
         rep = _images_http("/images", params)
         pag = rep.get("pagination") or {}
-        images = [_image_vue(i) for i in (rep.get("data") or [])][:limite]
+        brutes = rep.get("data") or []
+        total = pag.get("total")
+        if local:
+            brutes = [i for i in brutes
+                      if (i.get("imageTypes") or {}).get("visualContent") != "Not an Image"]
+            total = len(brutes)
+            brutes = brutes[max(0, offset):max(0, offset) + limite]
+        images = [_image_vue(i) for i in brutes][:limite]
         sortie.update({
-            "total": pag.get("total"), "offset": pag.get("offset", offset),
+            "total": total, "offset": offset if local else pag.get("offset", offset),
             "taille_page": len(images),
             "lien_recherche": f"{APP}/images" + (f"?q={quote(termes[0])}" if len(termes) == 1 else ""),
             "images": images,

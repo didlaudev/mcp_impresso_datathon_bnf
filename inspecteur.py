@@ -66,31 +66,65 @@ NODE_MIN = (22, 19)
 # toutes). Aucune ne lit de texte d'article : pas de quota. Les recherches
 # d'images interrogent l'API (quelques secondes) ; impresso_gallica ne fait aucun
 # appel réseau.
-ETAPES_CLI = [
-    ("liste des outils (tools/list)", ["--method", "tools/list"]),
-    ("liste des prompts (prompts/list)", ["--method", "prompts/list"]),
-    ("liste des ressources (resources/list)", ["--method", "resources/list"]),
+def _au_moins(cle: str, n: int, libelle: str):
+    """Vérification : la réponse contient au moins n éléments sous `cle`."""
+    def verifier(j: dict) -> str | None:
+        v = j.get(cle)
+        if isinstance(v, dict):                       # répartition : {"valeurs": [...]}
+            v = v.get("valeurs")
+        nb = len(v) if isinstance(v, list) else (v if isinstance(v, int) else 0)
+        return None if nb >= n else f"{libelle} : {nb} (au moins {n} attendu(s))"
+    return verifier
+
+
+def _contient(cle: str, valeur: str, libelle: str):
+    def verifier(j: dict) -> str | None:
+        noms = [x.get("name") for x in j.get(cle) or []]
+        return None if valeur in noms else f"{libelle} absent"
+    return verifier
+
+
+def _valeur(cle: str, attendu: str, libelle: str):
+    def verifier(j: dict) -> str | None:
+        return None if str(j.get(cle, "")).startswith(attendu) else f"{libelle} : {j.get(cle)!r}"
+    return verifier
+
+
+ETAPES_CLI = [   # (titre, arguments de l'inspecteur, vérification du résultat ou None)
+    ("liste des outils (tools/list)", ["--method", "tools/list"],
+     _au_moins("tools", 15, "outils")),
+    ("liste des prompts (prompts/list)", ["--method", "prompts/list"],
+     _contient("prompts", "iconographie", "prompt « iconographie »")),
+    ("liste des ressources (resources/list)", ["--method", "resources/list"],
+     _au_moins("resources", 5, "ressources")),
     ("modèles de ressources (resources/templates/list)",
-     ["--method", "resources/templates/list"]),
+     ["--method", "resources/templates/list"], _au_moins("resourceTemplates", 2, "modèles")),
     ("ressource impresso://quota (resources/read)",
-     ["--method", "resources/read", "--uri", "impresso://quota"]),
+     ["--method", "resources/read", "--uri", "impresso://quota"], None),
     ("prompt « iconographie » (prompts/get)",
      ["--method", "prompts/get", "--prompt-name", "iconographie",
-      "--prompt-args", "sujet=goumiers", "date_debut=1907-01-01", "date_fin=1925-12-31"]),
-    ("outil impresso_status", ["--method", "tools/call", "--tool-name", "impresso_status"]),
+      "--prompt-args", "sujet=goumiers", "date_debut=1907-01-01", "date_fin=1925-12-31"],
+     _au_moins("messages", 1, "messages")),
+    ("outil impresso_status", ["--method", "tools/call", "--tool-name", "impresso_status"],
+     _valeur("jeton", "valid", "jeton")),
     ("outil impresso_gallica (sans réseau)",
      ["--method", "tools/call", "--tool-name", "impresso_gallica", "--tool-args-json",
       json.dumps({"source": "https://gallica.bnf.fr/iiif/ark:/12148/bpt6k567544t/f1/"
-                            "1837,1821,1375,868/max/0/default.jpg"})]),
-    ("outil impresso_images (images d'un numéro)",
+                            "1837,1821,1375,868/max/0/default.jpg"})],
+     _valeur("lien_permanent", "https://gallica.bnf.fr/ark:/12148/bpt6k567544t/f1",
+             "lien permanent")),
+    ("outil impresso_images (images d'un numéro : 9 attendues)",
      ["--method", "tools/call", "--tool-name", "impresso_images", "--tool-args-json",
-      json.dumps({"numero": "lematin-1905-03-15-a", "limite": 3})]),
-    ("outil impresso_images (répartition par type, légende « goumiers »)",
+      json.dumps({"numero": "lematin-1905-03-15-a", "limite": 3})],
+     _au_moins("total", 9, "images du numéro")),
+    ("outil impresso_images (légende « goumiers » : 28 attendues)",
      ["--method", "tools/call", "--tool-name", "impresso_images", "--tool-args-json",
-      json.dumps({"term": "goumiers", "repartition": "type", "limite": 0})]),
+      json.dumps({"term": "goumiers", "repartition": "type", "limite": 3})],
+     _au_moins("total", 28, "images « goumiers »")),
     ("outil impresso_images_similaires (sans filtre, rapide)",
      ["--method", "tools/call", "--tool-name", "impresso_images_similaires",
-      "--tool-args-json", json.dumps({"image_id": "lematin-1905-03-15-a-i0115", "limite": 3})]),
+      "--tool-args-json", json.dumps({"image_id": "lematin-1905-03-15-a-i0115", "limite": 3})],
+     _au_moins("images", 3, "images semblables")),
 ]
 NOM_STDIO = "impresso-stdio"
 NOM_HTTP = "impresso-http"
@@ -226,7 +260,7 @@ def arreter(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-def evaluer_reponse(donnees: dict) -> tuple[str, str]:
+def evaluer_reponse(donnees: dict) -> tuple[str, str, dict]:
     """État d'une réponse MCP et résumé d'une ligne. Un outil signale ses erreurs
     DANS sa réponse (isError, ou un champ « erreur » dans le JSON renvoyé), pas par
     le code de sortie de l'inspecteur : on les lit donc."""
@@ -234,13 +268,15 @@ def evaluer_reponse(donnees: dict) -> tuple[str, str]:
                          ("resources", "ressource(s)"), ("resourceTemplates", "modèle(s)")):
         if isinstance(donnees.get(cle), list):
             noms = [x.get("name") or x.get("uriTemplate") or x.get("uri") for x in donnees[cle]]
-            return "réussi", f"{len(noms)} {libelle} : " + ", ".join(str(n) for n in noms)
+            return "réussi", f"{len(noms)} {libelle} : " + ", ".join(str(n) for n in noms), donnees
     if donnees.get("isError"):
-        return "ERREUR DE L'OUTIL", json.dumps(donnees.get("content"), ensure_ascii=False)[:200]
+        return ("ERREUR DE L'OUTIL", json.dumps(donnees.get("content"), ensure_ascii=False)[:200],
+                donnees)
     if isinstance(donnees.get("messages"), list):                       # prompts/get
         texte = " ".join(str((m.get("content") or {}).get("text", ""))
                          for m in donnees["messages"])
-        return "réussi", f"{len(donnees['messages'])} message(s), {len(texte)} caractères : {texte[:120]}…"
+        return ("réussi", f"{len(donnees['messages'])} message(s), {len(texte)} caractères : "
+                f"{texte[:120]}…", donnees)
     blocs = donnees.get("content") or donnees.get("contents") or []
     texte = " ".join(str(b.get("text", "")) for b in blocs if isinstance(b, dict))
     try:
@@ -249,7 +285,8 @@ def evaluer_reponse(donnees: dict) -> tuple[str, str]:
         j = None
     if isinstance(j, dict):
         if j.get("erreur"):
-            return "ERREUR DE L'OUTIL", f"{j.get('erreur')} : {str(j.get('message', ''))[:150]}"
+            return ("ERREUR DE L'OUTIL", f"{j.get('erreur')} : {str(j.get('message', ''))[:150]}",
+                    j)
         resume = []
         for cle in ("version", "total", "methode", "lien_permanent", "visibles_sur_gallica",
                     "jeton", "documents_lus"):
@@ -259,8 +296,8 @@ def evaluer_reponse(donnees: dict) -> tuple[str, str]:
             resume.append(f"{len(j['images'])} image(s)")
         if isinstance(j.get("repartition"), dict):
             resume.append(f"{len(j['repartition'].get('valeurs') or [])} valeur(s) de répartition")
-        return "réussi", " ; ".join(resume) or texte[:160]
-    return "réussi", texte[:160]
+        return "réussi", " ; ".join(resume) or texte[:160], j
+    return "réussi", texte[:160], {}
 
 
 def test_complet(base: list[str], session: Path, env: dict, modes: list[str]) -> int:
@@ -270,7 +307,7 @@ def test_complet(base: list[str], session: Path, env: dict, modes: list[str]) ->
     with tempfile.TemporaryDirectory(prefix="inspecteur-") as dossier:
         sortie = Path(dossier) / "reponse.json"
         for nom in ([NOM_STDIO] if "stdio" in modes else []) + ([NOM_HTTP] if "http" in modes else []):
-            for titre, args in ETAPES_CLI:
+            for titre, args, verifier in ETAPES_CLI:
                 print(f"- {nom} : {titre} … ", end="", flush=True)
                 sortie.unlink(missing_ok=True)
                 t0 = time.time()
@@ -283,16 +320,20 @@ def test_complet(base: list[str], session: Path, env: dict, modes: list[str]) ->
                     etat, resume = f"ÉCHEC (code {code})", "pas de réponse (voir la console)"
                 else:
                     try:
-                        etat, resume = evaluer_reponse(json.loads(sortie.read_text(encoding="utf-8")))
+                        etat, resume, objet = evaluer_reponse(
+                            json.loads(sortie.read_text(encoding="utf-8")))
                     except ValueError:
-                        etat, resume = "réussi", sortie.read_text(encoding="utf-8")[:160]
+                        etat, resume, objet = "réussi", sortie.read_text(encoding="utf-8")[:160], {}
+                    probleme = verifier(objet) if (verifier and etat == "réussi") else None
+                    if probleme:
+                        etat, resume = "RÉSULTAT INATTENDU", f"{probleme} — {resume}"
                 print(f"{etat} [{duree} s]\n    {resume}", flush=True)
                 bilan.append((nom, titre, etat))
                 if etat != "réussi":
                     code_final = code_final or 1
     print("\n=== Bilan ===")
     for nom, titre, etat in bilan:
-        print(f"  {etat:<18} {nom} : {titre}")
+        print(f"  {etat:<19} {nom} : {titre}")
     ok = sum(1 for *_, e in bilan if e == "réussi")
     print(f"\n{ok}/{len(bilan)} étapes réussies. Aucune lecture de texte d'article : pas de quota.")
     return code_final

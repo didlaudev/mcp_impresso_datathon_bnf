@@ -2,6 +2,11 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.09 — 2026-12-04 (développement)
+
+- **Correctif `impresso_images` avec un numéro** (`numero=...`), relevé par le test complet de MCP Inspector : avec le réglage par défaut (`images_seulement=True`), la liste revenait vide — *Le Matin* du 15/03/1905 : 0 image au lieu de 9. Côté API, la liste des images combine mal l'exclusion des non-images avec le filtre de numéro (la répartition, elle, fonctionnait). Le serveur lit maintenant tout le numéro (100 images au plus) et écarte lui-même les non-images ; total et pagination recalculés.
+- **`inspecteur.py --cli --cli-complet` vérifie les résultats attendus** : 15 outils, prompt `iconographie` présent, 5 ressources, 2 modèles, jeton valide, lien permanent Gallica exact, 9 images pour le numéro de référence, 28 images « goumiers », 3 images semblables. Un résultat vide ou incomplet est signalé « RÉSULTAT INATTENDU » au lieu de « réussi » (le « total = 0 » de la 1.1.08 était passé inaperçu).
+
 ## 1.1.08 — 2026-12-04 (développement)
 
 - **Nouveau prompt `iconographie`** (« Iconographie d'un sujet », 4 prompts) : recherche guidée des images d'un sujet, d'un lieu ou d'une personne, sans quota. Méthode en six étapes : légendes et répartitions (`impresso_images`), liste avec liens Gallica, recherche par le sens (`impresso_images_similaires`, mode sujet, sous 2 000 images pour un classement exact), reprises d'une même photo (mode apparence), crédits d'agence, synthèse et limites (titres suisses sans légende ni aperçu, classification approximative, images de propagande). Paramètres : sujet, variantes, date_debut, date_fin, journaux, types_image, description.
