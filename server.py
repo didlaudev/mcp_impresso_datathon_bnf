@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.06 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.07 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -162,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.06 | 2026-12-03 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.07 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3532,6 +3532,104 @@ def _classer_images(emb: str, images: list[dict], exclure: str | None) -> list[d
     return sortie
 
 
+def _borne_date(v: str | None, fin: bool) -> "datetime.date":
+    """'1941', '1941-05' ou '1941-05-14' -> date (début ou fin de la période)."""
+    import calendar
+    import datetime as _dt
+    v = (v or "").strip()[:10]
+    if not v:
+        return _dt.date.today() if fin else _dt.date(1700, 1, 1)
+    parties = [int(x) for x in v.split("-")]
+    if len(parties) == 1:
+        return _dt.date(parties[0], 12, 31) if fin else _dt.date(parties[0], 1, 1)
+    if len(parties) == 2:
+        a, m = parties
+        return _dt.date(a, m, calendar.monthrange(a, m)[1] if fin else 1)
+    return _dt.date(*parties)
+
+
+def _parcours_complet(filtres: dict, total: int) -> list[dict]:
+    """v1.1.07 : lecture COMPLÈTE d'un sous-ensemble d'images, sans pagination.
+
+    Constat du 04/12/2026 : l'API ne renvoie pas les images dans un ordre stable d'un
+    appel à l'autre ; lues page par page (offset), certaines reviennent deux fois et
+    d'autres jamais (la reprise de la Gazette de Lausanne du 26/05/1941 manquait sur
+    2 000 images). On découpe donc la période en tranches de dates qui tiennent
+    chacune en UNE page (100 images au plus), par dichotomie sur le nombre d'images.
+    Un seul jour de plus de 100 images (rare) est lu par pages triées dans les deux
+    sens. Les doublons sont écartés par identifiant."""
+    import datetime as _dt
+    vus: dict[str, dict] = {}
+
+    def params(a, b, **extra):
+        pb = _filtres_images(**{**filtres, "date_debut": a.isoformat(),
+                                "date_fin": b.isoformat()})
+        p = {**extra}
+        if pb:
+            p["filters"] = pb
+        return p
+
+    def compter(a, b) -> int:
+        rep = _images_http("/images", params(a, b, limit=1))
+        return (rep.get("pagination") or {}).get("total") or 0
+
+    def lire(a, b, offset=0, ordre=None):
+        p = params(a, b, limit=IMAGES_PAGE, offset=offset, include_embeddings="true")
+        if ordre:
+            p["order_by"] = ordre
+        for img in _images_http("/images", p, timeout=120).get("data") or []:
+            if img.get("id"):
+                vus.setdefault(img["id"], img)
+
+    def lire_jour_par_journal(jour, n):
+        """Un jour de plus de 100 images : une lecture par journal (facette), puis,
+        pour un journal qui dépasse encore 100 images ce jour-là, pages triées dans
+        les deux sens (meilleur effort)."""
+        p = params(jour, jour, limit=200, order_by="-count")
+        rep = _images_http("/search-facets/images/newspaper", p)
+        for b in rep.get("data") or []:
+            jid, c = b.get("value"), b.get("count") or 0
+            sous = {**filtres, "journal_id": [jid], "date_debut": jour.isoformat(),
+                    "date_fin": jour.isoformat()}
+            pbj = _filtres_images(**sous)
+            for ordre, off in ([(None, 0)] if c <= IMAGES_PAGE else
+                               [(o, x) for o in ("date", "-date")
+                                for x in range(0, c, IMAGES_PAGE)]):
+                q = {"limit": IMAGES_PAGE, "offset": off, "include_embeddings": "true"}
+                if pbj:
+                    q["filters"] = pbj
+                if ordre:
+                    q["order_by"] = ordre
+                for img in _images_http("/images", q, timeout=120).get("data") or []:
+                    if img.get("id"):
+                        vus.setdefault(img["id"], img)
+
+    a0 = _borne_date(filtres.get("date_debut"), fin=False)
+    b0 = _borne_date(filtres.get("date_fin"), fin=True)
+    pile = [(a0, b0, total)]
+    while pile:
+        a, b, n = pile.pop()
+        if n <= 0:
+            continue
+        if n <= IMAGES_PAGE:
+            lire(a, b)
+        elif a >= b:                                   # un jour de plus de 100 images
+            lire_jour_par_journal(a, n)
+        else:
+            m = a + _dt.timedelta(days=(b - a).days // 2)
+            n1 = compter(a, m)
+            pile += [(a, m, n1), (m + _dt.timedelta(days=1), b, n - n1)]
+    if len(vus) < total:
+        # filet de sécurité (totaux incohérents, dates manquantes…) : pages triées
+        # dans les deux sens sur toute la période ; les doublons sont écartés
+        for ordre in ("date", "-date"):
+            for off in range(0, total, IMAGES_PAGE):
+                if len(vus) >= total:
+                    break
+                lire(a0, b0, off, ordre)
+    return list(vus.values())
+
+
 def _calcul_images_similaires(emb: str, filtres: dict, avec_filtres: bool, limite: int,
                               exclure: str | None) -> dict:
     """Recherche complète (exécutée en arrière-plan, résultat mis en cache)."""
@@ -3555,15 +3653,14 @@ def _calcul_images_similaires(emb: str, filtres: dict, avec_filtres: bool, limit
             return {"methode": "aucune image ne correspond aux filtres", "sous_ensemble": 0,
                     "candidats": 0, "classees": []}
         if sous_ensemble <= IMAGES_EXHAUSTIF_MAX:
-            images = []
-            for off in range(0, sous_ensemble, IMAGES_PAGE):
-                p = {"limit": IMAGES_PAGE, "offset": off, "include_embeddings": "true"}
-                if pb:
-                    p["filters"] = pb
-                images += _images_http("/images", p, timeout=120).get("data") or []
-            return {"methode": (f"exhaustive : les {sous_ensemble} images qui correspondent aux "
-                                "filtres, classées par le serveur au cosinus réel"),
-                    "sous_ensemble": sous_ensemble, "candidats": len(images),
+            images = _parcours_complet(filtres, sous_ensemble)
+            manquantes = sous_ensemble - len(images)
+            methode = (f"exhaustive : {len(images)} images lues sur les {sous_ensemble} qui "
+                       "correspondent aux filtres, classées par le serveur au cosinus réel")
+            if manquantes > 0:
+                methode += f" ({manquantes} image(s) non obtenue(s) de l'API)"
+            return {"methode": methode, "sous_ensemble": sous_ensemble,
+                    "candidats": len(images), "manquantes": max(0, manquantes),
                     "classees": _classer_images(emb, images, exclure)[:limite]}
         images, k = [], 0
         for k in (IMAGES_K_APPARENCE if emb.startswith("dinov2") else IMAGES_K):
@@ -3648,7 +3745,7 @@ def impresso_images_similaires(
                    numero=None, pour_facette=True)   # légende toujours par le filtre « title »
     avec_filtres = bool(termes or types or date_debut or date_fin or journal_id or une)
     exclure = image_id.strip() if image_id else None
-    cle = _cle("images-similaires-v1.1.06", emb, json.dumps(filtres, sort_keys=True, default=str),
+    cle = _cle("images-similaires-v1.1.07", emb, json.dumps(filtres, sort_keys=True, default=str),
                str(limite), str(exclure))
     resultat = _calcul_lire(cle)
     depuis_cache = resultat is not None
@@ -3681,6 +3778,7 @@ def impresso_images_similaires(
         "methode": resultat.get("methode"),
         "sous_ensemble": resultat.get("sous_ensemble"),
         "candidats_examines": resultat.get("candidats"),
+        "manquantes": resultat.get("manquantes") or None,
         "images": images,
         "visibles_sur_gallica": sum(1 for i in images if "gallica" in i),
         "depuis_cache": depuis_cache,

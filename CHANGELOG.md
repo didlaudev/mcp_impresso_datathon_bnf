@@ -2,6 +2,13 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.07 — 2026-12-04 (développement)
+
+- **Correctif du classement exact d'`impresso_images_similaires`** : une recherche annoncée « exhaustive sur 2 000 images » avait manqué la reprise de la photo du conseil des ministres de mai 1941 dans la *Gazette de Lausanne* (26/05/1941). Cause : l'API ne renvoie pas les images dans un ordre stable d'un appel à l'autre ; lues page par page, certaines revenaient deux fois et d'autres jamais (simulation : 1 271 images différentes sur 2 000).
+- **Nouvelle lecture sans pagination** : la période est découpée par dichotomie en tranches de dates qui tiennent chacune en une seule page (100 images au plus) ; un jour de plus de 100 images est lu journal par journal ; doublons écartés par identifiant ; filet de sécurité par pages triées dans les deux sens si le compte n'y est pas. Simulation : 2 000 images sur 2 000, en 51 appels.
+- Le résultat indique le **nombre réel d'images lues** et, s'il y a lieu, le nombre d'images que l'API n'a pas renvoyées (`manquantes`).
+- Les dates incomplètes (« 1941 », « 1941-05 ») sont acceptées pour le découpage.
+
 ## 1.1.06 — 2026-12-03 (développement)
 
 Corrections après la recherche réelle « Orléans et le Loiret, 1940–1944 ».
