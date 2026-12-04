@@ -2,6 +2,15 @@
 
 Français ci-dessous — [English below](#english).
 
+## 1.1.10 — 2026-12-04 (développement)
+
+Corrections après le premier test réel d'une image personnelle (un tirage du conseil des ministres de mai 1941, retrouvé dans *L'Œuvre* du 18/05/1941 et ses reprises suisses).
+- **Réduction automatique de l'image avant l'envoi** (`impresso_images_similaires`, paramètre `fichier`) : l'API refusait l'original (HTTP 413, « Request Entity Too Large ») — un JPEG de 1,6 Mo, soit 2,1 Mo encodé, alors que le serveur annonçait 10 Mo. L'image est maintenant réduite à 1 024 pixels de côté et réencodée en JPEG (700 Ko au plus, en pratique 100 à 250 Ko) ; orientation des photos de téléphone corrigée, transparence posée sur fond blanc ; TIFF, WebP, PNG, GIF et BMP convertis. La réponse indique la taille d'origine et la taille envoyée. Fichier lu jusqu'à 50 Mo.
+- **Dossier `images` par défaut** : `fichier="photo_test_1.jpg"` suffit pour une image déposée dans le dossier `images` du serveur (ignoré par Git) ; un chemin complet reste possible.
+- **Seuil « même photo candidate »** pour une image personnelle en mode `apparence` : 0,88 (`meme_photo_candidate`), en plus de `meme_photo_probable` (0,92). La trame d'impression et le papier abaissent le cosinus entre un tirage et une reproduction de presse (0,91 à 0,94 constatés pour la même photo).
+- **`inspecteur.py --cli --cli-complet`** : nouvelle étape d'envoi d'une image générée à la volée (3 000 × 2 000 pixels, environ 3 Mo, sans question de droits), qui vérifie l'envoi et la réduction (12 étapes).
+- `requirements.txt` : Pillow ajouté explicitement (déjà présent comme dépendance indirecte).
+
 ## 1.1.09 — 2026-12-04 (développement)
 
 - **Correctif `impresso_images` avec un numéro** (`numero=...`), relevé par le test complet de MCP Inspector : avec le réglage par défaut (`images_seulement=True`), la liste revenait vide — *Le Matin* du 15/03/1905 : 0 image au lieu de 9. Côté API, la liste des images combine mal l'exclusion des non-images avec le filtre de numéro (la répartition, elle, fonctionnait). Le serveur lit maintenant tout le numéro (100 images au plus) et écarte lui-même les non-images ; total et pagination recalculés.

@@ -1,5 +1,5 @@
 """
-Serveur MCP Impresso 1.1.09 (développement) — serveur MCP non officiel pour l'API publique Impresso
+Serveur MCP Impresso 1.1.10 (développement) — serveur MCP non officiel pour l'API publique Impresso
 
 Auteur : Didier Lauret — Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe.
 DR, Droits Réservés - Didier Lauret (Université Paris 8 Vincennes Saint-Denis, Laboratoire Paragraphe), 2026.
@@ -162,7 +162,7 @@ try:
 except Exception as _e:  # le serveur doit démarrer quoi qu'il arrive
     CORRECTIF_422 = f"échec : {_e}"
 
-VERSION = "impresso-mcp 1.1.09 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
+VERSION = "impresso-mcp 1.1.10 | 2026-12-04 | Windows / macOS / Linux | stdio + HTTP | entités, NER, similarité hybride, dépêches | images et images semblables | liens Gallica | cache par compte | jetons renouvelés automatiquement | quota estimé | HTTP local = stdio | prompts et ressources"
 APP = "https://impresso-project.ch/app"
 DEMARRE_LE = dt.datetime.now().isoformat(timespec="seconds")  # heure de lancement du processus
 LIMITE_MAX = 50          # par appel : protège le quota mensuel (200 000 items)
@@ -3482,9 +3482,18 @@ IMAGES_K = (100, 500, 1000)
 # v1.1.06 : DINOv2 (mode apparence) est beaucoup plus lent en recherche approchée
 # filtrée (≈ 160 s pour k = 1000 ; plus de 4 min sans résultat le 03/12) : on s'arrête à 300.
 IMAGES_K_APPARENCE = (100, 300)
-IMAGES_FICHIER_MAX = 10 * 1024 * 1024
+IMAGES_FICHIER_MAX = 50 * 1024 * 1024        # fichier lu sur le disque (v1.1.10 : 10 → 50 Mo)
 IMAGES_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff"}
+# v1.1.10 : l'API refuse les images trop lourdes (HTTP 413 constaté le 04/12 pour un JPEG
+# de 1,6 Mo, soit 2,1 Mo encodé). Le serveur réduit donc l'image avant l'envoi : les
+# modèles travaillent de toute façon sur quelques centaines de pixels.
+IMAGES_ENVOI_PX = 1024                        # plus grand côté de l'image envoyée
+IMAGES_ENVOI_MAX = 700 * 1024                 # taille visée du JPEG envoyé (avant encodage)
+IMAGES_DOSSIER = DOSSIER / "images"           # dossier par défaut des images de l'utilisateur
 SEUIL_MEME_PHOTO = 0.92   # DINOv2 : au-delà, même photo probable (reprise, recadrage)
+# v1.1.10 : un tirage ou une photo personnelle comparé(e) à une reproduction de presse
+# (trame, papier) donne des cosinus plus bas (0,91 à 0,94 constatés pour la même photo).
+SEUIL_CANDIDAT_FICHIER = 0.88
 
 
 def _vecteur_image_source(texte, image_id, fichier, mode) -> tuple[str, dict]:
@@ -3507,19 +3516,66 @@ def _vecteur_image_source(texte, image_id, fichier, mode) -> tuple[str, dict]:
         if not emb:
             raise ValueError(f"L'image {image_id} n'a pas de vecteur {prefixe} chez Impresso.")
         return emb, {"image": _image_vue(fiche)}
-    chemin = Path(fichier).expanduser()
-    if not chemin.is_file():
-        raise ValueError(f"Fichier introuvable sur l'ordinateur du serveur : {chemin}")
+    chemin = _chemin_image(fichier)
     if chemin.suffix.lower() not in IMAGES_EXTENSIONS:
         raise ValueError(f"Format non pris en charge ({chemin.suffix}) : "
                          + ", ".join(sorted(IMAGES_EXTENSIONS)))
     if chemin.stat().st_size > IMAGES_FICHIER_MAX:
-        raise ValueError("Image trop lourde (10 Mo au plus) : la réduire avant.")
+        raise ValueError("Image trop lourde (50 Mo au plus).")
     import base64
-    corps = {"bytes": base64.b64encode(chemin.read_bytes()).decode("ascii"),
+    octets, infos = _image_a_envoyer(chemin)
+    corps = {"bytes": base64.b64encode(octets).decode("ascii"),
              "searchTarget": "image" if mode == "apparence" else "multimodal"}
     emb = _images_http("/tools/embedder/image", corps=corps, timeout=120)["embedding"]
-    return emb, {"fichier": str(chemin)}
+    return emb, {"fichier": str(chemin), **infos}
+
+
+def _chemin_image(fichier: str) -> Path:
+    """Chemin complet, ou simple nom de fichier cherché dans le dossier « images » du
+    serveur (v1.1.10)."""
+    chemin = Path(str(fichier).strip().strip('"')).expanduser()
+    if chemin.is_file():
+        return chemin
+    if not chemin.is_absolute():
+        candidat = IMAGES_DOSSIER / chemin
+        if candidat.is_file():
+            return candidat
+    raise ValueError(f"Fichier introuvable : {fichier}. Donner un chemin complet sur "
+                     f"l'ordinateur du serveur, ou déposer l'image dans {IMAGES_DOSSIER} "
+                     "et donner son seul nom.")
+
+
+def _image_a_envoyer(chemin: Path) -> tuple[bytes, dict]:
+    """Image réduite (plus grand côté IMAGES_ENVOI_PX) et réencodée en JPEG pour l'API ;
+    renvoie aussi les tailles d'origine et envoyée."""
+    brut = chemin.read_bytes()
+    infos = {"taille_origine": f"{len(brut) / 1024 / 1024:.1f} Mo".replace(".", ",")}
+    try:
+        from io import BytesIO
+        from PIL import Image, ImageOps
+    except ImportError:
+        if len(brut) > IMAGES_ENVOI_MAX:
+            raise ValueError("Image trop lourde pour l'API Impresso (environ 1 Mo au plus) et "
+                             "bibliothèque Pillow absente pour la réduire : "
+                             "« pip install pillow » ou réduire l'image avant.")
+        return brut, {**infos, "envoyee": "telle quelle (Pillow absent)"}
+    with Image.open(BytesIO(brut)) as im:
+        im = ImageOps.exif_transpose(im)              # photo de téléphone : bonne orientation
+        infos["dimensions_origine"] = f"{im.width}×{im.height}"
+        if im.mode not in ("RGB", "L"):
+            fond = Image.new("RGB", im.size, "white")  # transparence (PNG, GIF) sur fond blanc
+            fond.paste(im.convert("RGBA"), mask=im.convert("RGBA").split()[-1])
+            im = fond
+        im = im.convert("RGB")
+        im.thumbnail((IMAGES_ENVOI_PX, IMAGES_ENVOI_PX))
+        for qualite in (90, 80, 70, 60):
+            tampon = BytesIO()
+            im.save(tampon, format="JPEG", quality=qualite)
+            if tampon.tell() <= IMAGES_ENVOI_MAX:
+                break
+        octets = tampon.getvalue()
+    infos["envoyee"] = f"{im.width}×{im.height}, JPEG {len(octets) // 1024} Ko"
+    return octets, infos
 
 
 def _classer_images(emb: str, images: list[dict], exclure: str | None) -> list[dict]:
@@ -3720,7 +3776,9 @@ def impresso_images_similaires(
       'carte du front en Libye'). L'anglais donne souvent de meilleurs résultats.
     - image_id : identifiant d'une image Impresso (ex. 'lematin-1905-03-15-a-i0115',
       donné par impresso_images).
-    - fichier : chemin d'une image sur l'ordinateur du serveur (jpg, png… 10 Mo au plus).
+    - fichier : image sur l'ordinateur du serveur (jpg, png, tif, webp…) : chemin complet,
+      ou simple nom d'une image déposée dans le dossier « images » du serveur
+      (ex. 'photo_test_1.jpg'). Elle est réduite automatiquement avant l'envoi.
     mode : 'sujet' (OpenCLIP, défaut) = images sur le même sujet ; 'apparence'
     (DINOv2, images seulement) = images qui se ressemblent visuellement : même photo
     reprise ailleurs, recadrée, même mise en page.
@@ -3738,7 +3796,9 @@ def impresso_images_similaires(
 
     Lire le cosinus : texte → image, 0,25 à 0,35 = bonne correspondance (échelle propre
     à ce modèle) ; image → image en mode sujet, > 0,9 = très proche ; en mode
-    apparence, > 0,92 = même photo probable.
+    apparence, > 0,92 = même photo probable ; pour une image personnelle (tirage, photo
+    d'un document), comparée à une reproduction de presse, > 0,88 = même photo candidate
+    (meme_photo_candidate) : la trame et le papier abaissent le cosinus.
     """
     t0 = time.time()
     limite = max(1, min(int(limite or 10), 50))
@@ -3782,6 +3842,9 @@ def impresso_images_similaires(
         vue["cosinus"] = x.get("cosinus")
         if mode == "apparence" and (x.get("cosinus") or 0) >= SEUIL_MEME_PHOTO:
             vue["meme_photo_probable"] = True
+        elif (mode == "apparence" and fichier
+              and (x.get("cosinus") or 0) >= SEUIL_CANDIDAT_FICHIER):
+            vue["meme_photo_candidate"] = True
         images.append(vue)
     sortie = {
         "source": source,
@@ -3799,6 +3862,11 @@ def impresso_images_similaires(
     if avec_filtres and resultat.get("k") and len(images) < limite:
         notes.append(f"Seulement {len(images)} image(s) trouvée(s) en recherche approchée : "
                      "resserrer les filtres pour un classement exact.")
+    if fichier and mode == "apparence":
+        notes.append("Image personnelle : la trame d'impression et le papier abaissent le cosinus "
+                     f"par rapport à la presse ; au-delà de {str(SEUIL_CANDIDAT_FICHIER).replace('.', ',')} "
+                     "la même photo "
+                     "est candidate, à confirmer à l'œil.")
     if notes:
         sortie["notes"] = notes
     return {k: v for k, v in sortie.items() if v is not None}

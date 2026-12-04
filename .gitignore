@@ -8,6 +8,9 @@ __pycache__/
 # Local data: article cache, exports, logs
 cache_impresso.sqlite*
 exports/
+# Images personnelles déposées pour impresso_images_similaires
+# Personal images dropped for impresso_images_similaires
+images/
 *.log
 
 # Sauvegardes et fichiers temporaires / Backups and temporary files

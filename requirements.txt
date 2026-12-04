@@ -20,3 +20,7 @@ platformdirs>=3
 #   macOS / Linux : trousseau du système (keyring), sinon fichier protégé.
 pywin32>=306 ; sys_platform == "win32"
 keyring>=24 ; sys_platform != "win32"
+
+# Réduction des images envoyées à l'API (impresso_images_similaires, paramètre
+# fichier) : l'API refuse les images de plus d'environ 1 Mo.
+pillow>=10

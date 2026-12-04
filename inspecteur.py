@@ -125,7 +125,31 @@ ETAPES_CLI = [   # (titre, arguments de l'inspecteur, vérification du résultat
      ["--method", "tools/call", "--tool-name", "impresso_images_similaires",
       "--tool-args-json", json.dumps({"image_id": "lematin-1905-03-15-a-i0115", "limite": 3})],
      _au_moins("images", 3, "images semblables")),
+    ("outil impresso_images_similaires (envoi d'une image de 3 Mo, réduite par le serveur)",
+     ["--method", "tools/call", "--tool-name", "impresso_images_similaires",
+      "--tool-args-json", "__IMAGE_TEST__"],
+     lambda j: (_au_moins("images", 3, "images semblables")(j)
+                or (None if "envoyee" in (j.get("source") or {})
+                    else "image non réduite avant l'envoi"))),
 ]
+
+
+def creer_image_test(dossier: Path) -> Path | None:
+    """Image de test générée (aucune question de droits) : 3000×2000 pixels, JPEG
+    d'environ 3 Mo, pour vérifier l'envoi ET la réduction avant l'envoi."""
+    try:
+        from PIL import Image, ImageDraw
+    except ImportError:
+        return None
+    im = Image.effect_noise((3000, 2000), 60).convert("RGB")
+    d = ImageDraw.Draw(im)
+    for x in range(0, 3000, 250):                   # quadrillage : une « carte » sommaire
+        d.line([(x, 0), (x, 2000)], fill=(20, 20, 20), width=6)
+    for y in range(0, 2000, 250):
+        d.line([(0, y), (3000, y)], fill=(20, 20, 20), width=6)
+    chemin = dossier / "image_test_inspecteur.jpg"
+    im.save(chemin, quality=97)
+    return chemin
 NOM_STDIO = "impresso-stdio"
 NOM_HTTP = "impresso-http"
 
@@ -294,6 +318,9 @@ def evaluer_reponse(donnees: dict) -> tuple[str, str, dict]:
                 resume.append(f"{cle} = {str(j[cle])[:80]}")
         if isinstance(j.get("images"), list):
             resume.append(f"{len(j['images'])} image(s)")
+        if isinstance(j.get("source"), dict) and j["source"].get("envoyee"):
+            resume.append(f"envoyée : {j['source']['envoyee']} "
+                          f"(origine {j['source'].get('taille_origine')})")
         if isinstance(j.get("repartition"), dict):
             resume.append(f"{len(j['repartition'].get('valeurs') or [])} valeur(s) de répartition")
         return "réussi", " ; ".join(resume) or texte[:160], j
@@ -306,8 +333,15 @@ def test_complet(base: list[str], session: Path, env: dict, modes: list[str]) ->
     bilan, code_final = [], 0
     with tempfile.TemporaryDirectory(prefix="inspecteur-") as dossier:
         sortie = Path(dossier) / "reponse.json"
+        image_test = creer_image_test(Path(dossier))
         for nom in ([NOM_STDIO] if "stdio" in modes else []) + ([NOM_HTTP] if "http" in modes else []):
             for titre, args, verifier in ETAPES_CLI:
+                if "__IMAGE_TEST__" in args:
+                    if image_test is None:
+                        print(f"- {nom} : {titre} … ignoré (Pillow absent)")
+                        continue
+                    args = [json.dumps({"fichier": str(image_test), "limite": 3})
+                            if x == "__IMAGE_TEST__" else x for x in args]
                 print(f"- {nom} : {titre} … ", end="", flush=True)
                 sortie.unlink(missing_ok=True)
                 t0 = time.time()
